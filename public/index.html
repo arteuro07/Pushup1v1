@@ -40,7 +40,7 @@
         <div class="duel-copy"><span class="live-tag"><i></i> ARÈNE 1 VS 1</span><h3>UN ADVERSAIRE.<br>UN OBJECTIF.</h3><p>Choisis ton défi et montre ce que tu as dans les bras.</p><button class="button button-primary" id="create-duel">CRÉER UN DUEL <span>↗</span></button></div>
         <div class="versus"><div class="fighter"><div class="fighter-icon">YOU</div><b>TOI</b><small>En attente</small></div><div class="vs">VS</div><div class="fighter"><div class="fighter-icon opponent">?</div><b>ADVERSAIRE</b><small>À trouver</small></div></div>
       </div>
-      <p class="notice" id="duel-message" role="status">Le mode duel en ligne arrive dans la prochaine étape. Cette première version pose les bases du site.</p>
+      <p class="notice" id="duel-message" role="status">Recherche humaine pendant 25 secondes, puis proposition d’un adversaire IA.</p>
     </section>
 
     <section class="section" id="how">
@@ -58,6 +58,34 @@
     </section>
   </main>
   <footer><a class="brand" href="/"><span class="brand-mark">P</span><span>PUSHUP<span class="brand-accent">2.0</span></span></a><span>FAIT POUR CEUX QUI SE DÉPASSENT.</span><small>© 2026 PUSHUP 2.0</small></footer>
-  <dialog id="duel-dialog"><form method="dialog"><button class="close" aria-label="Fermer">×</button><span class="kicker">NOUVEAU MATCH</span><h2>TON PREMIER <em>DUEL</em></h2><p>Le système de duel sera activé après la mise en place des comptes et de la base de données.</p><button class="button button-primary">COMPRIS</button></form></dialog>
+  <dialog id="duel-dialog" class="match-dialog">
+    <button class="close" id="close-match" aria-label="Fermer">×</button>
+    <div class="match-top"><span class="kicker">ARÈNE PUSHUP · 1 VS 1</span><span class="match-status" id="match-status">PRÊT</span></div>
+    <h2 id="match-title">TROUVE TON <em>ADVERSAIRE</em></h2>
+    <p class="match-intro" id="match-intro">Comme dans un matchmaking de jeu : cherche un joueur disponible ou choisis l’IA directement.</p>
+    <div class="search-arena" id="search-arena">
+      <div class="radar"><span class="radar-ring ring-one"></span><span class="radar-ring ring-two"></span><span class="radar-ring ring-three"></span><span class="radar-sweep"></span><span class="radar-center">P</span></div>
+      <strong id="search-label">RECHERCHE D’UN JOUEUR</strong>
+      <div class="search-clock" id="search-clock">00:25</div>
+      <p id="search-hint">Connexion à la file des joueurs disponibles…</p>
+      <div class="search-progress"><span id="search-progress"></span></div>
+    </div>
+    <div class="opponent-card" id="opponent-card" hidden>
+      <div class="opponent-avatar" id="opponent-avatar">IA</div>
+      <div class="opponent-info"><strong id="opponent-name">NOVA-742</strong><span id="opponent-type">ADVERSAIRE IA</span><small id="opponent-level">DIFFICULTÉ : INTERMÉDIAIRE</small></div>
+      <span class="opponent-badge" id="opponent-badge">IA</span>
+    </div>
+    <p class="match-feedback" id="match-feedback" role="status"></p>
+    <div class="match-actions" id="match-actions">
+      <button class="button button-primary" id="find-human">⚡ TROUVER UN ADVERSAIRE</button>
+      <button class="button button-ghost" id="choose-ai">JOUER CONTRE L’IA</button>
+    </div>
+    <div class="match-actions" id="accept-actions" hidden>
+      <button class="button button-primary" id="accept-opponent">ACCEPTER LE DUEL</button>
+      <button class="button button-ghost" id="change-opponent">AUTRE ADVERSAIRE</button>
+    </div>
+    <button class="cancel-search" id="cancel-search" hidden>ANNULER LA RECHERCHE</button>
+    <p class="match-footnote">Les adversaires IA sont toujours identifiés. Le matchmaking humain sera connecté aux comptes joueurs lors de l’activation du serveur de duel.</p>
+  </dialog>
 </body>
 </html>
