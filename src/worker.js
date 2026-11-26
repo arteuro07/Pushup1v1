@@ -15,7 +15,7 @@ const hash = async (value) => {
 };
 async function passwordHash(password, salt) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 210000, hash: "SHA-256" }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 100000, hash: "SHA-256" }, material, 256);
   return Array.from(new Uint8Array(bits), (v) => v.toString(16).padStart(2, "0")).join("");
 }
 async function readBody(request) {
@@ -67,17 +67,6 @@ async function handleAuth(request, env, pathname) {
 async function createSession(env, user) {
   const token = randomToken(32);
   const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-  // Auto-repair the session table if a previous deployment applied the auth
-  // migration incompletely. IF NOT EXISTS is safe on every request.
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash TEXT NOT NULL UNIQUE,
-    expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`).run();
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)").run();
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at)").run();
   await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
     .bind(crypto.randomUUID(), user.id, await hash(token), expires).run();
   return json({ ok: true, token, expiresAt: expires, user: { id: user.id, username: user.username, displayName: user.display_name } }, 201);
@@ -290,7 +279,12 @@ export default {
     }
     if (url.pathname === "/api/auth/register" || url.pathname === "/api/auth/login") {
       if (request.method !== "POST") return fail("Méthode non autorisée.", 405);
-      return handleAuth(request, env, url.pathname);
+      try {
+        return await handleAuth(request, env, url.pathname);
+      } catch (error) {
+        console.error("PushUp auth failure:", url.pathname, error?.stack || error);
+        return fail("Erreur interne d'authentification. Réessaie dans un instant.", 500);
+      }
     }
     if (url.pathname === "/api/auth/me" && request.method === "GET") {
       const user = await authenticatedUser(request, env);
