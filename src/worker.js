@@ -236,7 +236,7 @@ export default {
       const user = await authenticatedUser(request, env);
       return user ? json({ ok: true, user: { id: user.id, username: user.username, displayName: user.display_name } }) : fail("Connexion requise.", 401);
     }
-    if (url.pathname.startsWith("/api/matchmaking/")) {
+    if (url.pathname.startsWith("/api/matchmaking/") || url.pathname.startsWith("/api/duel/")) {
       if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
       return handleMatchmaking(request, env, url.pathname);
     }
