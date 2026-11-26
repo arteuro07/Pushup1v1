@@ -15,8 +15,9 @@ export default function App() {
   const socket = useRef<WebSocket | null>(null);
   const timer = useRef<number | null>(null);
   const aiTimer = useRef<number | null>(null);
+  const fallbackTimer = useRef<number | null>(null);
 
-  useEffect(() => () => { socket.current?.close(); if (timer.current) clearInterval(timer.current); if (aiTimer.current) clearInterval(aiTimer.current); }, []);
+  useEffect(() => () => { socket.current?.close(); if (timer.current) clearInterval(timer.current); if (aiTimer.current) clearInterval(aiTimer.current); if (fallbackTimer.current) clearTimeout(fallbackTimer.current); }, []);
 
   const startClock = () => {
     setSeconds(30);
@@ -27,6 +28,7 @@ export default function App() {
   };
 
   const beginAi = () => {
+    if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
     socket.current?.close();
     const bot = { kind: 'ai' as const, name: randomAiName(), difficulty: 'Normal' };
     setOpponent(bot); setTheirReps(0); setMyReps(0); setPhase('ready');
@@ -40,17 +42,17 @@ export default function App() {
     const ws = new WebSocket(`${protocol}//${location.host}/ws/matchmaking`);
     socket.current = ws;
     let matched = false;
-    const fallback = window.setTimeout(() => { if (!matched) { setStatus('Aucun joueur disponible. Passage à une IA…'); beginAi(); } }, 12000);
+    fallbackTimer.current = window.setTimeout(() => { if (!matched) { setStatus('Aucun joueur disponible. Passage à une IA…'); beginAi(); } }, 12000);
     ws.onopen = () => ws.send(JSON.stringify({ type: 'join', name: `Joueur-${Math.floor(1000+Math.random()*9000)}` }));
     ws.onmessage = event => {
       const data = JSON.parse(event.data);
       if (data.type === 'matched') {
-        matched = true; clearTimeout(fallback);
+        matched = true; if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
         setOpponent({ kind: 'human', name: data.opponentName || 'Joueur' });
         setPhase('ready'); setStatus('Adversaire humain connecté');
       } else if (data.type === 'score') setTheirReps(Number(data.reps) || 0);
     };
-    ws.onerror = () => { if (!matched) { clearTimeout(fallback); beginAi(); } };
+    ws.onerror = () => { if (!matched) beginAi(); };
     ws.onclose = () => { if (!matched && phase === 'searching') setStatus('Connexion interrompue'); };
   };
 
@@ -66,7 +68,7 @@ export default function App() {
     if (opponent?.kind === 'human' && socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ type: 'score', reps: myReps + 1 }));
   };
 
-  const reset = () => { socket.current?.close(); if (timer.current) clearInterval(timer.current); if (aiTimer.current) clearInterval(aiTimer.current); setPhase('home'); setOpponent(null); setStatus('Prêt à relever le défi ?'); };
+  const reset = () => { socket.current?.close(); if (timer.current) clearInterval(timer.current); if (aiTimer.current) clearInterval(aiTimer.current); if (fallbackTimer.current) clearTimeout(fallbackTimer.current); setPhase('home'); setOpponent(null); setStatus('Prêt à relever le défi ?'); };
 
   return <main className="shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark">P</span> PUSH<span>UP</span></a><span className="version">BETA 2.0</span></header>
