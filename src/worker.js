@@ -1,27 +1,203 @@
+import { DurableObject } from "cloudflare:workers";
+
+const json = (data, status = 200) => Response.json(data, {
+  status,
+  headers: { "Cache-Control": "no-store" }
+});
+const fail = (message, status = 400) => json({ ok: false, error: message }, status);
+const randomToken = (bytes = 32) => {
+  const data = crypto.getRandomValues(new Uint8Array(bytes));
+  return Array.from(data, (v) => v.toString(16).padStart(2, "0")).join("");
+};
+const hash = async (value) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
+};
+async function passwordHash(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 210000, hash: "SHA-256" }, material, 256);
+  return Array.from(new Uint8Array(bits), (v) => v.toString(16).padStart(2, "0")).join("");
+}
+async function readBody(request) {
+  try { return await request.json(); } catch { return null; }
+}
+async function authenticatedUser(request, env) {
+  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token || token.length < 40) return null;
+  const tokenHash = await hash(token);
+  const row = await env.DB.prepare(
+    "SELECT u.id, u.username, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?"
+  ).bind(tokenHash, new Date().toISOString()).first();
+  return row || null;
+}
+async function handleAuth(request, env, pathname) {
+  const body = await readBody(request);
+  if (!body || typeof body !== "object") return fail("Corps JSON invalide.");
+  if (pathname === "/api/auth/register") {
+    const username = String(body.username || "").trim().toLowerCase();
+    const displayName = String(body.displayName || username).trim();
+    const password = String(body.password || "");
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return fail("Pseudo : 3 à 20 caractères (lettres, chiffres, _).");
+    if (displayName.length < 2 || displayName.length > 32) return fail("Nom affiché : 2 à 32 caractères.");
+    if (password.length < 10 || password.length > 128) return fail("Mot de passe : 10 à 128 caractères.");
+    const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
+    if (exists) return fail("Ce pseudo est déjà utilisé.", 409);
+    const id = crypto.randomUUID();
+    const salt = randomToken(16);
+    const derived = await passwordHash(password, salt);
+    try {
+      await env.DB.prepare("INSERT INTO users (id, username, display_name, password_salt, password_hash) VALUES (?, ?, ?, ?, ?)")
+        .bind(id, username, displayName, salt, derived).run();
+    } catch (error) {
+      return fail("Impossible de créer ce compte. Le pseudo est peut-être déjà pris.", 409);
+    }
+    return createSession(env, { id, username, display_name: displayName });
+  }
+  if (pathname === "/api/auth/login") {
+    const username = String(body.username || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const user = await env.DB.prepare("SELECT id, username, display_name, password_salt, password_hash FROM users WHERE username = ?").bind(username).first();
+    if (!user || !user.password_salt || !user.password_hash) return fail("Identifiants incorrects.", 401);
+    const candidate = await passwordHash(password, user.password_salt);
+    if (candidate !== user.password_hash) return fail("Identifiants incorrects.", 401);
+    return createSession(env, user);
+  }
+  return fail("Route inconnue.", 404);
+}
+async function createSession(env, user) {
+  const token = randomToken(32);
+  const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), user.id, await hash(token), expires).run();
+  return json({ ok: true, token, expiresAt: expires, user: { id: user.id, username: user.username, displayName: user.display_name } }, 201);
+}
+async function handleMatchmaking(request, env, pathname) {
+  const user = await authenticatedUser(request, env);
+  if (!user) return fail("Connexion requise pour jouer contre un humain.", 401);
+  const stub = env.MATCHMAKER.getByName("global-human-queue");
+  const body = request.method === "POST" ? await readBody(request) : {};
+  if (pathname === "/api/matchmaking/join" && request.method === "POST") {
+    return json(await stub.join({ userId: user.id, username: user.username }));
+  }
+  if (pathname === "/api/matchmaking/status" && request.method === "GET") {
+    return json(await stub.status(user.id));
+  }
+  if (pathname === "/api/matchmaking/cancel" && request.method === "POST") {
+    return json(await stub.cancel(user.id));
+  }
+  if (pathname === "/api/matchmaking/accept" && request.method === "POST") {
+    if (!body || typeof body.matchId !== "string") return fail("matchId manquant.");
+    return json(await stub.accept(user.id, body.matchId));
+  }
+  return fail("Route inconnue.", 404);
+}
+
+export class Matchmaker extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS queue (
+        user_id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        joined_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS matches (
+        match_id TEXT PRIMARY KEY,
+        player_one TEXT NOT NULL,
+        username_one TEXT NOT NULL,
+        player_two TEXT NOT NULL,
+        username_two TEXT NOT NULL,
+        accepted_one INTEGER NOT NULL DEFAULT 0,
+        accepted_two INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'found',
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_matches_players ON matches(player_one, player_two, status);
+    `);
+  }
+  async join(player) {
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM queue WHERE joined_at < ?", now - 60000);
+    const active = this.ctx.storage.sql.exec(
+      "SELECT * FROM matches WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready') ORDER BY created_at DESC LIMIT 1",
+      player.userId, player.userId
+    ).toArray()[0];
+    if (active) return this.matchView(active, player.userId);
+    const existing = this.ctx.storage.sql.exec("SELECT user_id FROM queue WHERE user_id = ?", player.userId).toArray()[0];
+    if (!existing) {
+      const opponent = this.ctx.storage.sql.exec("SELECT user_id, username FROM queue WHERE user_id != ? ORDER BY joined_at LIMIT 1", player.userId).toArray()[0];
+      if (opponent) {
+        this.ctx.storage.sql.exec("DELETE FROM queue WHERE user_id IN (?, ?)", player.userId, opponent.user_id);
+        const matchId = crypto.randomUUID();
+        this.ctx.storage.sql.exec(
+          "INSERT INTO matches (match_id, player_one, username_one, player_two, username_two, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+          matchId, opponent.user_id, opponent.username, player.userId, player.username, now
+        );
+        return { state: "found", matchId, opponent: { username: opponent.username, type: "HUMAIN" }, accepted: false };
+      }
+      this.ctx.storage.sql.exec("INSERT INTO queue (user_id, username, joined_at) VALUES (?, ?, ?)", player.userId, player.username, now);
+    }
+    return { state: "searching", timeoutSeconds: 25 };
+  }
+  async status(userId) {
+    const match = this.ctx.storage.sql.exec(
+      "SELECT * FROM matches WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready') ORDER BY created_at DESC LIMIT 1",
+      userId, userId
+    ).toArray()[0];
+    if (match) return this.matchView(match, userId);
+    const queued = this.ctx.storage.sql.exec("SELECT user_id FROM queue WHERE user_id = ?", userId).toArray()[0];
+    return { state: queued ? "searching" : "idle" };
+  }
+  async cancel(userId) {
+    this.ctx.storage.sql.exec("DELETE FROM queue WHERE user_id = ?", userId);
+    return { state: "cancelled" };
+  }
+  async accept(userId, matchId) {
+    const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
+    if (!match || (match.player_one !== userId && match.player_two !== userId)) return { state: "not_found" };
+    if (match.status === "ready") return this.matchView(match, userId);
+    const column = match.player_one === userId ? "accepted_one" : "accepted_two";
+    this.ctx.storage.sql.exec("UPDATE matches SET " + column + " = 1 WHERE match_id = ?", matchId);
+    const updated = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
+    if (updated.accepted_one && updated.accepted_two) {
+      this.ctx.storage.sql.exec("UPDATE matches SET status = 'ready' WHERE match_id = ?", matchId);
+      updated.status = "ready";
+    }
+    return this.matchView(updated, userId);
+  }
+  matchView(match, userId) {
+    const first = match.player_one === userId;
+    return {
+      state: match.status === "ready" ? "ready" : "found",
+      matchId: match.match_id,
+      opponent: { username: first ? match.username_two : match.username_one, type: "HUMAIN" },
+      accepted: first ? Boolean(match.accepted_one) : Boolean(match.accepted_two),
+      bothAccepted: Boolean(match.accepted_one && match.accepted_two)
+    };
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-
     if (url.pathname === "/api/health") {
       let database = "unavailable";
-      try {
-        await env.DB.prepare("SELECT 1 AS ok").first();
-        database = "connected";
-      } catch (error) {
-        console.error("D1 health check failed:", error);
-      }
-
-      return Response.json({
-        ok: database === "connected",
-        app: "PushUp 2.0",
-        mode: "web-first",
-        database,
-        timestamp: new Date().toISOString()
-      }, {
-        headers: { "Cache-Control": "no-store" }
-      });
+      try { await env.DB.prepare("SELECT 1 AS ok").first(); database = "connected"; }
+      catch (error) { console.error("D1 health check failed:", error); }
+      return json({ ok: database === "connected", app: "PushUp 2.0", mode: "web-first", database, matchmaking: "human-queue-v1", timestamp: new Date().toISOString() });
     }
-
+    if (url.pathname === "/api/auth/register" || url.pathname === "/api/auth/login") {
+      if (request.method !== "POST") return fail("Méthode non autorisée.", 405);
+      return handleAuth(request, env, url.pathname);
+    }
+    if (url.pathname === "/api/auth/me" && request.method === "GET") {
+      const user = await authenticatedUser(request, env);
+      return user ? json({ ok: true, user: { id: user.id, username: user.username, displayName: user.display_name } }) : fail("Connexion requise.", 401);
+    }
+    if (url.pathname.startsWith("/api/matchmaking/")) {
+      if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
+      return handleMatchmaking(request, env, url.pathname);
+    }
     return env.ASSETS.fetch(request);
   }
 };
