@@ -111,3 +111,5 @@
 .plate-screen video,.plate-screen canvas#pose-canvas,.opponent-screen #opponent-video{object-fit:contain!important}
 .plate-hud{flex-direction:column;align-items:flex-start;gap:3px}
 .plate-heading{flex-direction:column!important;align-items:flex-start!important}
+.ready-button{width:100%;margin-top:8px;padding:12px 4px;background:var(--lime);color:#080d18;font-weight:800;border:0;border-radius:10px}
+.ready-button[hidden]{display:none!important}
