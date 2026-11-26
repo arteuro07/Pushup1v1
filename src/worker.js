@@ -89,6 +89,15 @@ async function handleMatchmaking(request, env, pathname) {
     if (!body || typeof body.matchId !== "string") return fail("matchId manquant.");
     return json(await stub.accept(user.id, body.matchId));
   }
+  if (pathname === "/api/duel/state" && request.method === "GET") {
+    const matchId = new URL(request.url).searchParams.get("matchId");
+    if (!matchId) return fail("matchId manquant.");
+    return json(await stub.duelState(user.id, matchId));
+  }
+  if (pathname === "/api/duel/score" && request.method === "POST") {
+    if (!body || typeof body.matchId !== "string" || !Number.isInteger(body.score)) return fail("Score ou matchId invalide.");
+    return json(await stub.updateDuelScore(user.id, body.matchId, body.score));
+  }
   return fail("Route inconnue.", 404);
 }
 
@@ -113,6 +122,12 @@ export class Matchmaker extends DurableObject {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_matches_players ON matches(player_one, player_two, status);
+      CREATE TABLE IF NOT EXISTS duel_state (
+        match_id TEXT PRIMARY KEY,
+        score_one INTEGER NOT NULL DEFAULT 0,
+        score_two INTEGER NOT NULL DEFAULT 0,
+        started_at INTEGER NOT NULL
+      );
     `);
   }
   async join(player) {
@@ -164,6 +179,33 @@ export class Matchmaker extends DurableObject {
       updated.status = "ready";
     }
     return this.matchView(updated, userId);
+  }
+  async duelState(userId, matchId) {
+    const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
+    if (!match || match.status !== "ready" || (match.player_one !== userId && match.player_two !== userId)) return { state: "not_ready" };
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", matchId, Date.now());
+    const state = this.ctx.storage.sql.exec("SELECT * FROM duel_state WHERE match_id = ?", matchId).toArray()[0];
+    return this.duelView(match, state, userId);
+  }
+  async updateDuelScore(userId, matchId, score) {
+    if (!Number.isInteger(score) || score < 0 || score > 9999) return { state: "invalid_score" };
+    const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
+    if (!match || match.status !== "ready" || (match.player_one !== userId && match.player_two !== userId)) return { state: "not_ready" };
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", matchId, Date.now());
+    const column = match.player_one === userId ? "score_one" : "score_two";
+    this.ctx.storage.sql.exec("UPDATE duel_state SET " + column + " = MAX(" + column + ", ?) WHERE match_id = ?", score, matchId);
+    const state = this.ctx.storage.sql.exec("SELECT * FROM duel_state WHERE match_id = ?", matchId).toArray()[0];
+    return this.duelView(match, state, userId);
+  }
+  duelView(match, state, userId) {
+    const first = match.player_one === userId;
+    return {
+      state: "active",
+      matchId: match.match_id,
+      you: { username: first ? match.username_one : match.username_two, score: first ? state.score_one : state.score_two },
+      opponent: { username: first ? match.username_two : match.username_one, score: first ? state.score_two : state.score_one, type: "HUMAIN" },
+      startedAt: state.started_at
+    };
   }
   matchView(match, userId) {
     const first = match.player_one === userId;
