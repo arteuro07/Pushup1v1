@@ -1,18 +1,16 @@
 # PushUp 2.0 — Architecture
 
 ## Product direction
-PushUp 2.0 is a real-time push-up duel product. The web application is the first delivery target; the existing Android app remains preserved and independently buildable.
+PushUp 2.0 is a mobile-first, real-time push-up duel product. This repository branch is now dedicated exclusively to the web application and its Cloudflare backend. The legacy Android APK application, Android source and Gradle build files have been removed from this branch.
 
 ## Repository boundaries
-- `app/`, Gradle files and Android resources: legacy Android application. Do not rename or move these paths in this reorganization.
 - `web/`: React + TypeScript + Vite client, deployed as Cloudflare Worker static assets.
-- `web/src/worker.ts`: current Cloudflare Worker entry point and Durable Object matchmaking prototype. It remains here until the backend extraction is tested.
-- `.github/workflows/build.yml`: Android APK build workflow (main branch).
-- `.github/workflows/pushup-web.yml`: web validation and Cloudflare deployment (web-v2 branch).
+- `web/src/worker.ts`: current Cloudflare Worker entry point and Durable Object matchmaking prototype. Keep it here until a modular extraction is tested.
+- `.github/workflows/pushup-web.yml`: web validation and Cloudflare deployment.
 - `docs/`: architecture, development and release notes.
 
 ## Target web source layout
-The web client should evolve toward:
+Evolve the web client toward:
 - `web/src/app/`: app shell and route composition
 - `web/src/components/`: reusable UI
 - `web/src/features/matchmaking/`: queue and opponent selection
@@ -23,7 +21,7 @@ The web client should evolve toward:
 
 Do not create empty parallel implementations. Move code only with a compiling change and preserve behavior.
 
-## Target Cloudflare responsibilities
+## Cloudflare responsibilities
 - Static assets: serve the web client.
 - Durable Objects: own matchmaking queues and individual duel rooms.
 - Worker API: validate messages, room membership, rate limits and match lifecycle.
@@ -34,10 +32,10 @@ The current Worker is a prototype: it uses one global Durable Object and does no
 ## Camera and privacy
 Camera frames and pose landmarks stay on the user's device. Only the minimum duel events (join, readiness, validated rep count, presence and result) should reach Cloudflare. Never upload or relay camera video for push-up counting.
 
-## Delivery lanes
-1. Android: keep the current Android source and APK workflow intact.
-2. Web: build and deploy from `web/` on `web-v2`.
-3. Backend: test Durable Object behavior independently before enabling ranked matches.
+## Delivery
+1. Web: build and deploy from `web/` on branch `web-v2`.
+2. Backend: test Durable Object behavior independently before enabling ranked matches.
+3. Mobile packaging: if needed later, package the web app as a PWA or wrapper without reintroducing the removed legacy Android project.
 
 ## Current limitations
 - Web counter is a manual test button; browser pose detection is not implemented.
@@ -46,7 +44,7 @@ Camera frames and pose landmarks stay on the user's device. Only the minimum due
 - Human matchmaking needs disconnect cleanup, queue expiry, readiness synchronization and room isolation tests.
 
 ## Release gates
-- CI build passes for Android and web independently.
+- GitHub Actions web build passes.
 - WebSocket tests cover two-player pairing, queue timeout, disconnect and room isolation.
 - Camera permission and local pose counting work on supported mobile browsers.
 - Server controls duel start/end and validates score events.
