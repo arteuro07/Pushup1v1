@@ -5,7 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "vendor": "bash scripts/vendor.sh",
+    "deploy": "bash scripts/vendor.sh && wrangler deploy"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.14",
+    "three": "0.169.0"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
