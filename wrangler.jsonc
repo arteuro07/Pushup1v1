@@ -3,6 +3,13 @@
   "name": "pushup1v1",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-26",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pushup2-db",
+      "database_id": "8a22f89c-f4b4-4680-a3c7-cee75010f170"
+    }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
