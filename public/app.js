@@ -157,15 +157,9 @@ async function checkMatchStatus() {
     if (data.state === "found" || data.state === "ready") {
       if (data.state === "ready") {
         stopTimers();
-        $("#match-status").textContent = "DUEL CONFIRMÉ";
-        $("#match-title").innerHTML = "LES DEUX JOUEURS <em>ONT ACCEPTÉ</em>";
-        $("#match-intro").textContent = "Le matchmaking est terminé. Le moteur de duel sera l’étape suivante.";
-        $("#match-feedback").textContent = "Match humain confirmé : " + data.opponent.username + ".";
+        $("#match-feedback").textContent = "Match humain confirmé : " + data.opponent.username + ". Ouverture de l’arène…";
         $("#accept-actions").hidden = true;
-        $("#match-actions").hidden = false;
-        $("#find-human").hidden = true;
-        $("#choose-ai").textContent = "FERMER";
-        $("#choose-ai").onclick = () => dialog.close();
+        window.location.href = "/duel.html?matchId=" + encodeURIComponent(data.matchId);
       } else if (!matchId || matchId !== data.matchId) {
         showHumanOpponent(data);
       } else if (data.accepted) {
@@ -245,12 +239,8 @@ $("#change-opponent")?.addEventListener("click", showAiOpponent);
 $("#accept-opponent")?.addEventListener("click", async () => {
   if (!selectedOpponent) return;
   if (selectedOpponent.type === "IA") {
-    $("#match-feedback").textContent = "Choix confirmé : " + selectedOpponent.name + " (" + selectedOpponent.level + "). Le moteur de duel est la prochaine étape.";
-    $("#match-status").textContent = "IA SÉLECTIONNÉE";
-    $("#accept-actions").hidden = true;
-    $("#match-actions").hidden = false;
-    $("#find-human").hidden = true;
-    $("#choose-ai").textContent = "REVENIR AU CHOIX";
+    const params = new URLSearchParams({ mode: "ai", name: selectedOpponent.name, level: selectedOpponent.level, target: String(selectedOpponent.reps) });
+    window.location.href = "/duel.html?" + params.toString();
     return;
   }
   if (!matchId) return;
