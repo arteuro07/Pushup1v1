@@ -9,6 +9,16 @@ let secondsLeft = 25;
 let matchId = null;
 let selectedOpponent = null;
 
+// À la première visite, demander l'autorisation caméra du navigateur. Le flux de test est aussitôt arrêté ; dans l'arène, la caméra s'ouvrira automatiquement.
+if (!localStorage.getItem("pushup_camera_permission_checked") && navigator.mediaDevices?.getUserMedia) {
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" } }, audio: false })
+    .then((firstStream) => {
+      firstStream.getTracks().forEach((track) => track.stop());
+      localStorage.setItem("pushup_camera_permission_checked", "1");
+    })
+    .catch((error) => console.info("Autorisation caméra non accordée à la première visite :", error.name));
+}
+
 const aiOpponents = [
   { name: "NOVA-742", level: "DÉBUTANT", detail: "Rythme accessible", reps: 8 },
   { name: "IRON-WOLF", level: "INTERMÉDIAIRE", detail: "Rythme équilibré", reps: 15 },
