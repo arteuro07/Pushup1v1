@@ -130,6 +130,55 @@ export class Matchmaker extends DurableObject {
       );
     `);
   }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/duel/signal" || request.headers.get("Upgrade") !== "websocket") return new Response("Not found", { status: 404 });
+    const userId = request.headers.get("X-PushUp-User");
+    const matchId = url.searchParams.get("matchId");
+    const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId || "").toArray()[0];
+    if (!userId || !match || match.status !== "ready" || (match.player_one !== userId && match.player_two !== userId)) return new Response("Forbidden", { status: 403 });
+    const pair = new WebSocketPair();
+    const client = pair[0], server = pair[1];
+    server.serializeAttachment({ userId, matchId });
+    this.ctx.acceptWebSocket(server);
+    const peers = this.ctx.getWebSockets().filter((socket) => {
+      const a = socket.deserializeAttachment();
+      return a && a.matchId === matchId;
+    });
+    if (peers.length >= 2) for (const socket of peers) { try { socket.send(JSON.stringify({ type: "peer-ready" })); } catch {} }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  webSocketMessage(socket, message) {
+    let data;
+    try { if (typeof message !== "string" || message.length > 120000) return; data = JSON.parse(message); } catch { return; }
+    if (!data || !["offer", "answer", "candidate", "hello"].includes(data.type)) return;
+    const own = socket.deserializeAttachment();
+    if (!own) return;
+    const peers = this.ctx.getWebSockets().filter((peer) => {
+      if (peer === socket) return false;
+      const a = peer.deserializeAttachment();
+      return a && a.matchId === own.matchId;
+    });
+    if (data.type === "hello") {
+      if (peers.length) {
+        try { socket.send(JSON.stringify({ type: "peer-ready" })); } catch {}
+        for (const peer of peers) { try { peer.send(JSON.stringify({ type: "peer-ready" })); } catch {} }
+      }
+      return;
+    }
+    if (!data.payload || typeof data.payload !== "object") return;
+    const packet = JSON.stringify({ type: data.type, payload: data.payload });
+    for (const peer of peers) { try { peer.send(packet); } catch {} }
+  }
+  webSocketClose(socket) {
+    try {
+      const own = socket.deserializeAttachment();
+      for (const peer of this.ctx.getWebSockets()) {
+        const a = peer.deserializeAttachment();
+        if (a && own && a.matchId === own.matchId) { try { peer.send(JSON.stringify({ type: "peer-left" })); } catch {} }
+      }
+    } catch {}
+  }
   async join(player) {
     const now = Date.now();
     this.ctx.storage.sql.exec("DELETE FROM queue WHERE joined_at < ?", now - 60000);
@@ -235,6 +284,14 @@ export default {
     if (url.pathname === "/api/auth/me" && request.method === "GET") {
       const user = await authenticatedUser(request, env);
       return user ? json({ ok: true, user: { id: user.id, username: user.username, displayName: user.display_name } }) : fail("Connexion requise.", 401);
+    }
+    if (url.pathname === "/api/duel/signal" && request.method === "GET") {
+      const user = await authenticatedUser(request, env);
+      if (!user) return fail("Connexion requise.", 401);
+      const stub = env.MATCHMAKER.getByName("global-human-queue");
+      const headers = new Headers(request.headers);
+      headers.set("X-PushUp-User", user.id);
+      return stub.fetch(new Request(request, { headers }));
     }
     if (url.pathname.startsWith("/api/matchmaking/") || url.pathname.startsWith("/api/duel/")) {
       if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
