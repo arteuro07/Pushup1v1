@@ -1,20 +1,32 @@
-# PushUp 1v1 — v1.1
+# PushUp 2.0
 
-Application Android de duel de pompes en mode **hot-seat** : deux joueurs passent l'un après l'autre devant la caméra du même téléphone.
+PushUp is a push-up challenge project with two independently maintained clients.
 
-## Fonctionnalités
-- 30 secondes par joueur.
-- Comptage automatique par ML Kit Pose Detection.
-- Détection basée sur l'angle du coude, avec lissage, seuils haut/bas et délai anti-double-comptage.
-- Caméra frontale + analyse en arrière-plan pour garder l'interface fluide.
-- Résultat, revanche et retour à l'accueil.
-- Nettoyage correct de la caméra et du détecteur lors de la navigation.
-- GitHub Actions compile automatiquement l'APK à chaque `push` sur `main`.
+## Project structure
+- `app/` — existing Android application (preserved).
+- `web/` — PushUp 2.0 web client and current Cloudflare Worker entry.
+- `docs/ARCHITECTURE.md` — system boundaries, target structure, privacy rules and release gates.
+- `.github/workflows/build.yml` — Android APK build.
+- `.github/workflows/pushup-web.yml` — web build and Cloudflare deployment.
 
-## Conseils de détection
-Place le téléphone de façon à voir le corps entier, idéalement de profil. L'épaule, le coude et le poignet doivent rester visibles. Une pompe est validée lorsque le coude passe en position basse puis revient en position haute.
+## Development lanes
+### Android
+The Android app remains in its existing Gradle paths. Its build workflow remains separate from web deployment.
 
-## Compiler
-Avec Android Studio : ouvre le dossier `pushup1v1` et lance **Build > Build APK(s)**.
+### Web
+From the `web/` directory:
+```sh
+npm install
+npm run build
+npm run dev
+```
 
-Avec GitHub : pousse le projet sur une branche `main`. Le workflow `.github/workflows/build.yml` utilise Gradle 8.7 et dépose `app-debug.apk` dans les artifacts du run.
+Cloudflare deployment is configured by `web/wrangler.toml` and runs from the web workflow on branch `web-v2`.
+
+## Product rules
+- Human opponents must be real connected users.
+- AI opponents must always be explicitly labelled as AI/simulation.
+- Camera processing stays local on the device; do not upload camera video.
+- Client-generated scores are prototype-only. Ranked scores require server-side validation.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding features.
