@@ -22,6 +22,12 @@ Déploiement :
 npx wrangler deploy
 ```
 
+## Démo web
+
+URL de prévisualisation : https://pushup1v1.arteuro07.workers.dev
+
+Contrôle technique : https://pushup1v1.arteuro07.workers.dev/api/health
+
 ## État actuel
 - [x] Nouvelle interface web responsive
 - [x] Worker et endpoint de santé `/api/health`
