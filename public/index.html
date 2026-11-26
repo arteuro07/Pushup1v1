@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="Défie tes amis. Compte tes pompes. Grimpe au classement.">
+  <title>PushUp 2.0 — Le duel commence ici</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="PushUp accueil"><span class="brand-mark">P</span><span>PUSHUP<span class="brand-accent">2.0</span></span></a>
+    <span class="status"><i></i> BETA WEB</span>
+    <button class="avatar" aria-label="Profil">EA</button>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="eyebrow"><span></span> LE TERRAIN EST À TOI</div>
+      <h1>PLUS FORT.<br><em>PLUS HAUT.</em><br>À TOI DE JOUER.</h1>
+      <p class="hero-copy">Défie tes amis en duel de pompes. Chaque répétition compte. Chaque victoire te rapproche du sommet.</p>
+      <div class="hero-actions">
+        <button class="button button-primary" id="start-duel">⚡ LANCER UN DUEL</button>
+        <a class="button button-ghost" href="#how">COMMENT JOUER <span>↘</span></a>
+      </div>
+      <div class="hero-meta"><span>01 / COMPÉTITION</span><span>02 / DISCIPLINE</span><span>03 / VICTOIRE</span></div>
+    </section>
+
+    <section class="stats-grid" aria-label="Statistiques">
+      <article class="stat-card"><span class="stat-label">JOUEURS</span><strong>—</strong><small>La communauté arrive</small></article>
+      <article class="stat-card"><span class="stat-label">DUELS JOUÉS</span><strong>—</strong><small>À écrire ensemble</small></article>
+      <article class="stat-card"><span class="stat-label">TON RANG</span><strong class="rank">NOVICE</strong><small>Chaque pompe te fait progresser</small></article>
+    </section>
+
+    <section class="section duel-section" id="duel">
+      <div class="section-heading"><div><span class="kicker">MODE COMPÉTITION</span><h2>PRÊT POUR LE <em>FACE-À-FACE ?</em></h2></div><span class="section-index">01 — DUEL</span></div>
+      <div class="duel-panel">
+        <div class="duel-copy"><span class="live-tag"><i></i> ARÈNE 1 VS 1</span><h3>UN ADVERSAIRE.<br>UN OBJECTIF.</h3><p>Choisis ton défi et montre ce que tu as dans les bras.</p><button class="button button-primary" id="create-duel">CRÉER UN DUEL <span>↗</span></button></div>
+        <div class="versus"><div class="fighter"><div class="fighter-icon">YOU</div><b>TOI</b><small>En attente</small></div><div class="vs">VS</div><div class="fighter"><div class="fighter-icon opponent">?</div><b>ADVERSAIRE</b><small>À trouver</small></div></div>
+      </div>
+      <p class="notice" id="duel-message" role="status">Le mode duel en ligne arrive dans la prochaine étape. Cette première version pose les bases du site.</p>
+    </section>
+
+    <section class="section" id="how">
+      <div class="section-heading"><div><span class="kicker">SIMPLE. INTENSE. ADDICTIF.</span><h2>COMMENT ÇA <em>MARCHE ?</em></h2></div><span class="section-index">02 — RÈGLES</span></div>
+      <div class="steps">
+        <article><span>01</span><h3>CHOISIS TON DÉFI</h3><p>Crée un duel et invite un ami avec un lien.</p></article>
+        <article><span>02</span><h3>FAIS TES POMPES</h3><p>Réalise tes répétitions. Le comptage caméra sera ajouté après validation.</p></article>
+        <article><span>03</span><h3>PRENDS LA TÊTE</h3><p>Compare les scores et grimpe dans le classement.</p></article>
+      </div>
+    </section>
+
+    <section class="section leaderboard">
+      <div class="section-heading"><div><span class="kicker">LA CONQUÊTE COMMENCE</span><h2>TOP <em>JOUEURS</em></h2></div><span class="section-index">03 — RANKING</span></div>
+      <div class="empty-rank"><span>🏆</span><div><b>LE CLASSEMENT EST EN PRÉPARATION</b><p>Les premiers champions seront bientôt affichés ici.</p></div></div>
+    </section>
+  </main>
+  <footer><a class="brand" href="/"><span class="brand-mark">P</span><span>PUSHUP<span class="brand-accent">2.0</span></span></a><span>FAIT POUR CEUX QUI SE DÉPASSENT.</span><small>© 2026 PUSHUP 2.0</small></footer>
+  <dialog id="duel-dialog"><form method="dialog"><button class="close" aria-label="Fermer">×</button><span class="kicker">NOUVEAU MATCH</span><h2>TON PREMIER <em>DUEL</em></h2><p>Le système de duel sera activé après la mise en place des comptes et de la base de données.</p><button class="button button-primary">COMPRIS</button></form></dialog>
+</body>
+</html>
