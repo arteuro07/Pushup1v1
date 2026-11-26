@@ -103,3 +103,11 @@
 }
 
 .plate-screen{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+
+/* Plateaux vidéo en portrait 9:16, côte à côte, image entière */
+.duel-two-plates{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.plate-card{padding:6px!important}
+.plate-screen{aspect-ratio:9/16!important;min-height:0!important}
+.plate-screen video,.plate-screen canvas#pose-canvas,.opponent-screen #opponent-video{object-fit:contain!important}
+.plate-hud{flex-direction:column;align-items:flex-start;gap:3px}
+.plate-heading{flex-direction:column!important;align-items:flex-start!important}
