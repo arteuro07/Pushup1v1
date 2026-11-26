@@ -60,6 +60,21 @@
   <footer><a class="brand" href="/"><span class="brand-mark">P</span><span>PUSHUP<span class="brand-accent">2.0</span></span></a><span>FAIT POUR CEUX QUI SE DÉPASSENT.</span><small>© 2026 PUSHUP 2.0</small></footer>
   <dialog id="duel-dialog" class="match-dialog">
     <button class="close" id="close-match" aria-label="Fermer">×</button>
+    <section class="auth-panel" id="auth-panel">
+      <span class="kicker">IDENTIFICATION JOUEUR</span>
+      <h3 id="auth-title">REJOINS L’ARÈNE</h3>
+      <p>Un compte est nécessaire pour rechercher un vrai adversaire humain.</p>
+      <label for="auth-username">Pseudo</label>
+      <input id="auth-username" autocomplete="username" minlength="3" maxlength="20" placeholder="ex. euro_player">
+      <label for="auth-password">Mot de passe</label>
+      <input id="auth-password" type="password" autocomplete="current-password" minlength="10" maxlength="128" placeholder="10 caractères minimum">
+      <label id="auth-display-label" for="auth-display">Nom affiché (inscription)</label>
+      <input id="auth-display" maxlength="32" placeholder="Ton nom dans l’arène">
+      <button class="button button-primary" id="auth-submit">CRÉER MON COMPTE</button>
+      <button class="auth-switch" id="auth-switch">Déjà un compte ? Se connecter</button>
+      <p class="match-feedback" id="auth-feedback" role="status"></p>
+    </section>
+    <div id="match-content" hidden>
     <div class="match-top"><span class="kicker">ARÈNE PUSHUP · 1 VS 1</span><span class="match-status" id="match-status">PRÊT</span></div>
     <h2 id="match-title">TROUVE TON <em>ADVERSAIRE</em></h2>
     <p class="match-intro" id="match-intro">Comme dans un matchmaking de jeu : cherche un joueur disponible ou choisis l’IA directement.</p>
@@ -85,7 +100,7 @@
       <button class="button button-ghost" id="change-opponent">AUTRE ADVERSAIRE</button>
     </div>
     <button class="cancel-search" id="cancel-search" hidden>ANNULER LA RECHERCHE</button>
-    <p class="match-footnote">Les adversaires IA sont toujours identifiés. Le matchmaking humain sera connecté aux comptes joueurs lors de l’activation du serveur de duel.</p>
+    <p class="match-footnote">Les adversaires IA sont toujours identifiés. Les matchs humains nécessitent l’acceptation des deux joueurs.</p></div>
   </dialog>
 </body>
 </html>
