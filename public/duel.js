@@ -26,4 +26,6 @@ function clock(){const s=Math.floor((Date.now()-started)/1000);$("#elapsed").tex
 $("#camera-toggle").addEventListener("click",()=>{if(stream)stopCamera();else startCamera()});$("#leave-duel").addEventListener("click",()=>{stopCamera();if(poll)clearInterval(poll);if(aiTimer)clearInterval(aiTimer);if(avatarFrame)cancelAnimationFrame(avatarFrame);location.href="/"});
 if(mode==="ai"){$("#you-name").textContent="TOI · JOUEUR";$("#opponent-name").textContent=aiName;$("#opponent-type").textContent="IA · "+level;$("#sync-status").textContent="Adversaire artificiel · avatar 3D";requestAnimationFrame(()=>requestAnimationFrame(initAIAvatar));aiTimer=setInterval(sync,700)}
 else{if(!token||!matchId)location.href="/";$("#opponent-type").textContent="HUMAIN · WEBRTC";$("#opponent-note").textContent="Active ta caméra. La connexion vidéo démarre quand les deux joueurs sont prêts.";sync();poll=setInterval(sync,900)}
-setInterval(clock,500);\n// Permission et aperçu caméra demandés automatiquement à l’arrivée dans l’arène.\nstartCamera();
+setInterval(clock,500);
+// Permission et aperçu caméra demandés automatiquement à l’arrivée dans l’arène.
+startCamera();
