@@ -101,3 +101,5 @@
  .duel-bottom{grid-template-columns:1fr}
  .duel-bottom #leave-duel{grid-column:auto}
 }
+
+.plate-screen{width:100%;min-width:0;max-width:100%;box-sizing:border-box}

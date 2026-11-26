@@ -89,6 +89,9 @@ async function handleMatchmaking(request, env, pathname) {
     if (!body || typeof body.matchId !== "string") return fail("matchId manquant.");
     return json(await stub.accept(user.id, body.matchId));
   }
+  if (pathname === "/api/duel/leave" && request.method === "POST") {
+    return json(await stub.leave(user.id));
+  }
   if (pathname === "/api/duel/state" && request.method === "GET") {
     const matchId = new URL(request.url).searchParams.get("matchId");
     if (!matchId) return fail("matchId manquant.");
@@ -137,16 +140,18 @@ export class Matchmaker extends DurableObject {
     const matchId = url.searchParams.get("matchId");
     const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId || "").toArray()[0];
     if (!userId || !match || match.status !== "ready" || (match.player_one !== userId && match.player_two !== userId)) return new Response("Forbidden", { status: 403 });
+    for (const old of this.ctx.getWebSockets()) {
+      const info = old.deserializeAttachment();
+      if (info && info.matchId === matchId && info.userId === userId) {
+        old.serializeAttachment(null);
+        try { old.close(1000, "reconnexion"); } catch {}
+      }
+    }
     const pair = new WebSocketPair();
     const client = pair[0], server = pair[1];
-    server.serializeAttachment({ userId, matchId });
+    server.serializeAttachment({ userId, matchId, initiator: match.player_one === userId, ready: false });
     this.ctx.acceptWebSocket(server);
-    const peers = this.ctx.getWebSockets().filter((socket) => {
-      const a = socket.deserializeAttachment();
-      return a && a.matchId === matchId;
-    });
-    if (peers.length >= 2) for (const socket of peers) { try { socket.send(JSON.stringify({ type: "peer-ready" })); } catch {} }
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "pushup" } });
   }
   webSocketMessage(socket, message) {
     let data;
@@ -160,9 +165,10 @@ export class Matchmaker extends DurableObject {
       return a && a.matchId === own.matchId;
     });
     if (data.type === "hello") {
-      if (peers.length) {
-        try { socket.send(JSON.stringify({ type: "peer-ready" })); } catch {}
-        for (const peer of peers) { try { peer.send(JSON.stringify({ type: "peer-ready" })); } catch {} }
+      socket.serializeAttachment({ ...own, ready: true });
+      const other = peers.find((peer) => peer.deserializeAttachment().ready);
+      if (other) for (const target of [socket, other]) {
+        try { target.send(JSON.stringify({ type: "peer-ready", initiator: target.deserializeAttachment().initiator })); } catch {}
       }
       return;
     }
@@ -179,14 +185,24 @@ export class Matchmaker extends DurableObject {
       }
     } catch {}
   }
+  endMatches(userId) {
+    this.ctx.storage.sql.exec("UPDATE matches SET status = 'done' WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready')", userId, userId);
+  }
+  expireMatches() {
+    const now = Date.now();
+    this.ctx.storage.sql.exec("UPDATE matches SET status = 'done' WHERE (status = 'found' AND created_at < ?) OR (status = 'ready' AND created_at < ?)", now - 60000, now - 900000);
+  }
+  async leave(userId) {
+    this.ctx.storage.sql.exec("DELETE FROM queue WHERE user_id = ?", userId);
+    this.endMatches(userId);
+    return { state: "left" };
+  }
   async join(player) {
     const now = Date.now();
-    this.ctx.storage.sql.exec("DELETE FROM queue WHERE joined_at < ?", now - 60000);
-    const active = this.ctx.storage.sql.exec(
-      "SELECT * FROM matches WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready') ORDER BY created_at DESC LIMIT 1",
-      player.userId, player.userId
-    ).toArray()[0];
-    if (active) return this.matchView(active, player.userId);
+    this.expireMatches();
+    // Une nouvelle recherche termine toujours l'ancien duel de ce joueur.
+    this.endMatches(player.userId);
+    this.ctx.storage.sql.exec("DELETE FROM queue WHERE joined_at < ? OR user_id = ?", now - 30000, player.userId);
     const existing = this.ctx.storage.sql.exec("SELECT user_id FROM queue WHERE user_id = ?", player.userId).toArray()[0];
     if (!existing) {
       const opponent = this.ctx.storage.sql.exec("SELECT user_id, username FROM queue WHERE user_id != ? ORDER BY joined_at LIMIT 1", player.userId).toArray()[0];
@@ -204,6 +220,7 @@ export class Matchmaker extends DurableObject {
     return { state: "searching", timeoutSeconds: 25 };
   }
   async status(userId) {
+    this.expireMatches();
     const match = this.ctx.storage.sql.exec(
       "SELECT * FROM matches WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready') ORDER BY created_at DESC LIMIT 1",
       userId, userId
@@ -291,7 +308,9 @@ export default {
       return user ? json({ ok: true, user: { id: user.id, username: user.username, displayName: user.display_name } }) : fail("Connexion requise.", 401);
     }
     if (url.pathname === "/api/duel/signal" && request.method === "GET") {
-      const user = await authenticatedUser(request, env);
+      const protocols = (request.headers.get("Sec-WebSocket-Protocol") || "").split(",").map((p) => p.trim());
+      const authRequest = new Request(request.url, { headers: { Authorization: "Bearer " + (protocols[0] === "pushup" ? protocols[1] || "" : "") } });
+      const user = await authenticatedUser(authRequest, env);
       if (!user) return fail("Connexion requise.", 401);
       const stub = env.MATCHMAKER.getByName("global-human-queue");
       const headers = new Headers(request.headers);
