@@ -62,7 +62,7 @@ dialog,.match-dialog{border-radius:20px;border-color:#39d9ff88;box-shadow:0 0 50
 .duel-center{max-width:760px;margin:12px auto 0;text-align:center}
 .tug{height:14px;border-radius:8px;background:#39d9ff;box-shadow:0 0 16px #39d9ff77;overflow:hidden}
 .tug i{display:block;width:50%;height:100%;background:#c8ff38;box-shadow:4px 0 0 #fff;transition:width .4s cubic-bezier(.2,1.5,.4,1)}
-.duel-center .duel-feedback{font-size:20px;font-weight:700;line-height:1.35;color:#f4f7fb;min-height:54px;margin:12px 0 0;text-shadow:0 2px 10px #000}
+.duel-center .duel-feedback{overflow-wrap:anywhere;font-size:20px;font-weight:700;line-height:1.35;color:#f4f7fb;min-height:54px;margin:12px 0 0;text-shadow:0 2px 10px #000}
 .duel-center .ready-button{font-size:17px;min-height:54px;margin:8px 0 0;border-radius:14px;box-shadow:0 0 28px #c8ff3888;animation:glow 1.3s ease-in-out infinite alternate}
 .duel-bottom{max-width:760px;margin:14px auto 0}
 
