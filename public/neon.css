@@ -1,0 +1,96 @@
+/* Thème « Néon Arena » : chargé après les autres feuilles de style. */
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap');
+:root{--bg:#070b14;--panel:#101828cc;--line:#26354f;--muted:#a3b1c9}
+html{background:#070b14}
+body,.duel-body{background:transparent;font-family:'Chakra Petch',sans-serif}
+button,input,.button{font-family:'Chakra Petch',sans-serif}
+#arena-bg{position:fixed;inset:0;width:100%;height:100lvh;z-index:-1;pointer-events:none}
+.ambient{display:none}
+
+.brand-mark{border-radius:6px;box-shadow:0 0 18px #c8ff3877}
+.button{border-radius:14px}
+.button-primary{box-shadow:0 0 22px #c8ff3866}
+.button-ghost{background:#0b1220b3;border-color:#52617c}
+h1,h2{text-shadow:0 0 28px #39d9ff33}
+.hero h1{font-size:clamp(44px,11.5vw,96px);line-height:.94;letter-spacing:-1px}
+.hero h1 em,h2 em{text-shadow:0 0 26px #c8ff3877}
+.section-heading h2{font-size:clamp(28px,5vw,44px)}
+.duel-copy h3{font-size:36px}
+.stat-card,.duel-panel,.steps article,.empty-rank,.live-card,.rules-card{background:#101828cc;border-radius:16px;border-color:#26354f}
+.duel-panel{border-color:#39d9ff66;box-shadow:0 0 30px #39d9ff22}
+.stat-card strong{font-size:30px}
+.fighter-icon{box-shadow:inset 0 0 22px #c8ff3833;border-color:#c8ff38}
+.fighter-icon.opponent{box-shadow:inset 0 0 22px #39d9ff33;border-color:#39d9ff;color:#39d9ff}
+
+/* Accueil : athlète 3D */
+.hero-stage{height:250px;margin:26px -8px 0;position:relative}
+.hero-stage canvas{width:100%;height:100%;display:block}
+.hero-meta{margin-top:20px}
+@media(min-width:900px){.hero-stage{position:absolute;right:-30px;top:455px;width:46%;height:290px;margin:0}.hero-meta{margin-top:66px}}
+
+/* Recherche d'adversaire */
+dialog,.match-dialog{border-radius:20px;border-color:#39d9ff88;box-shadow:0 0 50px #39d9ff33}
+.search-arena,.opponent-card,.auth-panel{border-radius:16px}
+.search-clock{color:#c8ff38;text-shadow:0 0 18px #c8ff3888;font-size:44px}
+.radar{box-shadow:0 0 30px #39d9ff44}
+.auth-panel input{border-radius:10px}
+.opponent-card{animation:slide-in .45s cubic-bezier(.2,1.4,.4,1)}
+
+/* Duel */
+.duel-main{margin-top:12px}
+.duel-heading{justify-content:center;margin-bottom:12px}
+.duel-heading>div:first-child{display:none}
+.elapsed{text-align:center;padding:2px 34px 4px;border:2px solid #c8ff38;border-radius:14px;box-shadow:0 0 24px #c8ff3866,inset 0 0 18px #c8ff3822;background:#070b14cc}
+.elapsed small{letter-spacing:2px;margin-top:4px}
+.elapsed strong{display:block;font-size:46px;line-height:1.1;color:#c8ff38;font-variant-numeric:tabular-nums}
+.final-seconds .elapsed{border-color:#ff4d6d;box-shadow:0 0 34px #ff4d6dbb;animation:heartbeat 1s ease-in-out infinite}
+.final-seconds .elapsed strong{color:#ff4d6d}
+.duel-two-plates{max-width:760px;margin:0 auto}
+.plate-card{background:#0d1526d9!important;border-radius:16px!important}
+.player-plate{border:2px solid #c8ff38;box-shadow:0 0 22px #c8ff3844}
+.opponent-plate{border:2px solid #39d9ff;box-shadow:0 0 22px #39d9ff44}
+.opponent-plate .plate-live,.opponent-plate .plate-live i{color:#39d9ff}
+.opponent-plate .plate-live{background:#39d9ff14;border-color:#39d9ff55}
+.opponent-plate .plate-live i{background:#39d9ff}
+.plate-card .plate-score{flex-direction:column;align-items:center;gap:0;margin-top:6px}
+.plate-card .plate-score strong{font-size:68px;line-height:1.05;color:#c8ff38;text-shadow:0 0 22px #c8ff3877;display:block}
+.opponent-plate .plate-score strong{color:#39d9ff;text-shadow:0 0 22px #39d9ff77}
+.plate-score strong.bump,#sync-you.bump{animation:bump .45s cubic-bezier(.2,1.8,.4,1)}
+.opponent-note{text-align:center}
+.camera-control{background:#070b14cc}
+#ai-avatar{display:none;min-width:0;min-height:0}
+.duel-center{max-width:760px;margin:12px auto 0;text-align:center}
+.tug{height:14px;border-radius:8px;background:#39d9ff;box-shadow:0 0 16px #39d9ff77;overflow:hidden}
+.tug i{display:block;width:50%;height:100%;background:#c8ff38;box-shadow:4px 0 0 #fff;transition:width .4s cubic-bezier(.2,1.5,.4,1)}
+.duel-center .duel-feedback{font-size:20px;font-weight:700;line-height:1.35;color:#f4f7fb;min-height:54px;margin:12px 0 0;text-shadow:0 2px 10px #000}
+.duel-center .ready-button{font-size:17px;min-height:54px;margin:8px 0 0;border-radius:14px;box-shadow:0 0 28px #c8ff3888;animation:glow 1.3s ease-in-out infinite alternate}
+.duel-bottom{max-width:760px;margin:14px auto 0}
+
+#countdown{position:fixed;inset:0;z-index:40;display:grid;place-items:center;pointer-events:none;font:700 clamp(100px,34vw,220px)/1 'Chakra Petch',sans-serif;color:#c8ff38;text-shadow:0 0 40px #c8ff38,0 6px 30px #000;opacity:0}
+#countdown.show{animation:count .95s ease-out forwards}
+
+/* Victoire */
+.result-overlay{background:#050911d9}
+.result-card{background:#0d1526ee;border-color:#39d9ff}
+.result-win .result-card{border-color:#c8ff38;box-shadow:0 0 60px #c8ff3877}
+.result-card h2{font-size:clamp(30px,9.5vw,46px);text-shadow:0 0 24px currentColor}
+.result-score{font-family:'Chakra Petch',sans-serif;font-size:58px}
+.result-icon{min-height:70px}
+.trophy-3d{width:150px;height:150px;display:block;margin:-6px auto -4px}
+
+/* Profil */
+.who-badge{box-shadow:0 0 24px #c8ff3888}
+.tabs button{font-family:'Chakra Petch',sans-serif}
+.tabs button.active{box-shadow:0 0 20px #c8ff3866}
+.grid article{background:#101828cc;border-color:#39d9ff44;animation:slide-in .45s both}
+.grid article:nth-child(2n){animation-delay:.08s}
+.grid article:nth-child(3n){animation-delay:.16s}
+.grid strong{text-shadow:0 0 18px #c8ff3866}
+.table-wrap{background:#101828cc;border-radius:12px;padding:0 8px}
+
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.4);filter:brightness(1.6)}100%{transform:scale(1)}}
+@keyframes heartbeat{0%,100%{transform:scale(1)}15%{transform:scale(1.08)}}
+@keyframes glow{to{box-shadow:0 0 44px #c8ff38cc}}
+@keyframes count{0%{transform:scale(2.2);opacity:0}20%{transform:scale(1);opacity:1}70%{opacity:1}100%{transform:scale(.75);opacity:0}}
+@keyframes slide-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*,#countdown.show{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}#countdown{display:none}}

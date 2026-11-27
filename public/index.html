@@ -7,6 +7,8 @@
   <meta name="description" content="Défie tes amis. Compte tes pompes. Grimpe au classement.">
   <title>PushUp 2.0 — Le duel commence ici</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/neon.css">
+  <script type="module" src="/arena3d.js"></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -25,6 +27,7 @@
         <button class="button button-primary" id="start-duel">⚡ LANCER UN DUEL</button>
         <a class="button button-ghost" href="#how">COMMENT JOUER <span>↘</span></a>
       </div>
+      <div class="hero-stage" aria-hidden="true"><canvas id="athlete-stage"></canvas></div>
       <div class="hero-meta"><span>01 / COMPÉTITION</span><span>02 / DISCIPLINE</span><span>03 / VICTOIRE</span></div>
     </section>
 
