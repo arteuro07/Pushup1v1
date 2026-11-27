@@ -4,8 +4,7 @@ import { createAthlete, addLights, neonFloor } from "./athlete3d.js";
 const LIME = 0xc8ff38, CYAN = 0x39d9ff, PINK = 0xff4d6d;
 const $ = (s) => document.querySelector(s);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const live = { running: false, final: false, searching: false, frozen: false };
-const onDuel = location.pathname.startsWith("/duel");
+const live = { running: false, final: false, searching: false };
 let arena = null;
 
 const restart = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
@@ -37,16 +36,14 @@ function bigText(text) {
   node.textContent = text;
   restart(node, "show");
 }
-// Pendant le match, le décor 3D est figé : toute la puissance va à la détection.
-addEventListener("arena:count", (e) => { live.frozen = true; bigText(String(e.detail.n)); arena?.shock(CYAN, 0); });
+addEventListener("arena:count", (e) => { bigText(String(e.detail.n)); arena?.shock(CYAN, 0); });
 addEventListener("arena:time", (e) => {
-  live.frozen = true;
-  if (!live.running) { live.running = true; bigText("GO !"); }
+  if (!live.running) { live.running = true; bigText("GO !"); arena?.shock(LIME, 0); arena?.burst(60); }
   const final = e.detail.left <= 10000;
   if (final !== live.final) { live.final = final; document.body.classList.toggle("final-seconds", final); }
 });
 addEventListener("arena:result", (e) => {
-  live.running = live.final = live.frozen = false;
+  live.running = live.final = false;
   document.body.classList.remove("final-seconds");
   $("#countdown")?.remove();
   if (e.detail.outcome === "win") { arena?.burst(420); arena?.trophy($("#result-overlay .result-icon")); }
@@ -57,8 +54,8 @@ if (search) new MutationObserver(() => { live.searching = search.classList.conta
 
 // ---------- Scènes 3D ----------
 function renderer3(THREE, canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !onDuel, powerPreference: "low-power" });
-  renderer.setPixelRatio(onDuel ? 1 : Math.min(devicePixelRatio || 1, 1.25));
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.25));
   return renderer;
 }
 
@@ -170,8 +167,7 @@ function background(THREE) {
   resize();
 
   let travel = 0;
-  runLoop(() => (onDuel ? 15 : 30), (t, dt) => {
-    if (live.frozen) return;
+  runLoop(() => (live.running ? 24 : 30), (t, dt) => {
     energy = Math.max(0, energy - dt * 1.8);
     const speed = live.final ? 5 : live.searching ? 7 : live.running ? 2.2 : 0.7;
     travel = (travel + dt * speed) % 1.6;
