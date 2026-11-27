@@ -325,7 +325,7 @@ export function buildGym(THREE, renderer) {
   function shock(color) { accent.color.set(color); energy = 1; }
 
   let pointer = 0;
-  addEventListener("pointermove", (e) => { pointer = e.clientX / innerWidth - 0.5; }, { passive: true });
+  addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") pointer = e.clientX / innerWidth - 0.5; }, { passive: true });
   renderer.shadowMap.needsUpdate = true;
 
   function update(t, dt, state) {

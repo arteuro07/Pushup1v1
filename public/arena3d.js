@@ -83,49 +83,66 @@ function background(THREE) {
   const shade = document.createElement("div");
   shade.id = "arena-shade";
   document.body.prepend(canvas, shade);
+  let athlete = null, width = 0, height = 0;
+  const draw = (t) => {
+    if (athlete) { athlete.pump(t); renderer.shadowMap.needsUpdate = true; }
+    renderer.render(gym.scene, gym.camera);
+  };
   const resize = () => {
-    renderer.setSize(innerWidth, innerHeight, false);
-    gym.camera.aspect = innerWidth / innerHeight;
+    // Taille du cadre CSS : elle ne change pas quand la barre d'adresse du téléphone se replie
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    if (w === width && h === height) return;
+    width = w; height = h;
+    renderer.setSize(w, h, false);
+    gym.camera.aspect = w / h;
     gym.camera.updateProjectionMatrix();
-    if (calm) { gym.update(0, 0, live); renderer.render(gym.scene, gym.camera); }
+    athlete?.place(w, h);
+    if (calm) { gym.update(0, 0, live); draw(0); }
   };
   addEventListener("resize", resize);
   resize();
-  runLoop(() => (live.running ? 24 : 30), (t, dt) => { gym.update(t, dt, live); renderer.render(gym.scene, gym.camera); });
-  return { shock: gym.shock, burst: gym.burst };
+  runLoop(() => (live.running ? 24 : 30), (t, dt) => { gym.update(t, dt, live); draw(t); });
+  const addAthlete = async (spot) => {
+    const loaded = await floorAthlete(THREE, spot);
+    gym.scene.add(loaded.stage);
+    document.body.classList.add("has-athlete");
+    athlete = loaded;
+    const place = () => { loaded.place(width, height); if (calm) { gym.update(0, 0, live); draw(0); } };
+    place();
+    document.fonts?.ready.then(place);
+    addEventListener("load", place);
+  };
+  return { shock: gym.shock, burst: gym.burst, addAthlete };
 }
 
-// Athlète 3D sur l'accueil
-async function heroStage(THREE, canvas) {
-  const renderer = renderer3(THREE, canvas);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
-  addLights(THREE, scene);
-  const athlete = await loadAthlete(THREE, 0x9cc21f), stage = new THREE.Group();
-  stage.add(gymMat(THREE), athlete.group);
-  scene.add(stage);
-  let visible = true;
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(canvas);
-  const resize = () => {
-    const w = canvas.clientWidth || 300, h = canvas.clientHeight || 220;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    const away = Math.max(4.4, 6.2 / Math.max(0.8, camera.aspect));
-    camera.position.set(0, 0.45 + away * 0.24, away);
-    camera.lookAt(0, 0.33, 0);
-    camera.updateProjectionMatrix();
-    if (calm) renderer.render(scene, camera);
-  };
-  new ResizeObserver(resize).observe(canvas);
-  resize();
-  runLoop(() => 30, (t) => {
-    if (!visible) return;
-    athlete.setDepth((1 - Math.cos(t * 2.3)) / 2);
-    stage.rotation.y = -0.42 + Math.sin(t * 0.3) * 0.32;
-    renderer.render(scene, camera);
-  });
+// Athlète de l'accueil : posé sur le sol de la salle, il ne suit pas le défilement de la page
+async function floorAthlete(THREE, spot) {
+  const model = await loadAthlete(THREE, 0x9cc21f), stage = new THREE.Group();
+  stage.add(gymMat(THREE), model.group);
+  stage.rotation.y = -0.42;
+  // Éclairage au-dessus de son tapis
+  const lamp = new THREE.PointLight(0xffe6c4, 7, 4.5, 1.6);
+  lamp.position.set(-0.5, 1.9, 1.1);
+  stage.add(lamp);
+  const view = new THREE.PerspectiveCamera(58, 1, 0.1, 60), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const point = new THREE.Vector3();
+  // L'emplacement est calculé une fois, d'après l'espace libre de la page en haut de l'écran
+  function place(w, h) {
+    const box = spot.getBoundingClientRect(), bottom = box.bottom + scrollY;
+    view.aspect = w / h;
+    view.position.set(0, 1.68, 4.9);
+    view.lookAt(0, 1.5, -3);
+    view.updateProjectionMatrix();
+    view.updateMatrixWorld();
+    const y = Math.max(0.66, Math.min((bottom - 10) / h, (innerHeight - 135) / h, 0.84));
+    ray.setFromCamera(new THREE.Vector2(((box.left + box.width / 2) / w) * 2 - 1, 1 - y * 2), view);
+    if (!ray.ray.intersectPlane(ground, point)) return;
+    const depth = 4.9 - point.z, pixelsPerMetre = h / (2 * depth * Math.tan((29 * Math.PI) / 180));
+    const size = Math.max(0.55, Math.min(0.92, (0.9 * box.width) / (2.75 * pixelsPerMetre)));
+    stage.scale.setScalar(size);
+    stage.position.set(point.x, 0.063 * size, point.z);
+  }
+  return { stage, place, pump: (t) => model.setDepth((1 - Math.cos(t * 2.3)) / 2) };
 }
 
 // Trophée 3D sur l'écran de victoire
@@ -166,8 +183,8 @@ function trophy(THREE, slot) {
     const THREE = await import("/vendor/three.module.js");
     const scene = background(THREE);
     arena = { ...scene, trophy: (slot) => trophy(THREE, slot) };
-    const hero = $("#athlete-stage");
-    if (hero) heroStage(THREE, hero).catch((error) => { console.warn(error); $(".hero-stage")?.remove(); });
+    const spot = $(".hero-stage");
+    if (spot) scene.addAthlete(spot).catch((error) => { console.warn(error); spot.remove(); });
   } catch (error) {
     console.warn("Décor 3D indisponible :", error);
     $(".hero-stage")?.remove();
