@@ -1,6 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
+import { handleSocial } from "./social.js";
 
 const DUEL_MS = 60000, GRACE_MS = 2500;
+const ACTIVITIES = ["pushup", "squat", "reflex"];
+const activityOf = (value) => (ACTIVITIES.includes(value) ? value : "pushup");
+// Réflexe : 5 manches de 5 s ; le signal tombe entre 1,5 et 3,2 s, avec 1,5 s pour réagir
+const ROUNDS = 5, ROUND_MS = 5000, REACT_MIN = 100, REACT_MAX = 1500;
+const durationOf = (activity) => (activity === "reflex" ? ROUNDS * ROUND_MS : DUEL_MS);
 
 const json = (data, status = 200) => Response.json(data, {
   status,
@@ -77,13 +83,13 @@ async function handleProfile(request, env, pathname) {
   const user = await authenticatedUser(request, env);
   if (!user) return fail("Connexion requise.", 401);
   if (pathname === "/api/me/stats" && request.method === "GET") {
-    const stats = await env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(outcome = 'loss'), 0) AS losses, COALESCE(SUM(outcome = 'draw'), 0) AS draws, COALESCE(SUM(score), 0) AS total, COALESCE(MAX(score), 0) AS best FROM duel_results WHERE user_id = ?").bind(user.id).first();
-    const history = await env.DB.prepare("SELECT opponent_name, opponent_type, score, opponent_score, outcome, forfeit, created_at FROM duel_results WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").bind(user.id).all();
+    const stats = await env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(outcome = 'loss'), 0) AS losses, COALESCE(SUM(outcome = 'draw'), 0) AS draws, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score END), 0) AS total, COALESCE(MAX(CASE WHEN activity = 'pushup' THEN score END), 0) AS best, COALESCE(SUM(CASE WHEN activity = 'squat' THEN score END), 0) AS squatTotal, COALESCE(MAX(CASE WHEN activity = 'squat' THEN score END), 0) AS squatBest, COALESCE(SUM(activity = 'reflex' AND outcome = 'win'), 0) AS reflexWins FROM duel_results WHERE user_id = ?").bind(user.id).first();
+    const history = await env.DB.prepare("SELECT activity, opponent_name, opponent_type, score, opponent_score, outcome, forfeit, created_at FROM duel_results WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").bind(user.id).all();
     return json({ ok: true, user: { username: user.username, displayName: user.display_name }, stats, history: history.results });
   }
   if (pathname === "/api/leaderboard" && request.method === "GET") {
     // Seuls les duels contre des humains comptent.
-    const rows = await env.DB.prepare("SELECT u.username, SUM(r.outcome = 'win') AS wins, COUNT(*) AS duels, SUM(r.score) AS total, MAX(r.score) AS best FROM duel_results r JOIN users u ON u.id = r.user_id WHERE r.opponent_type = 'human' GROUP BY u.id ORDER BY wins DESC, total DESC, u.username LIMIT 20").all();
+    const rows = await env.DB.prepare("SELECT u.username, SUM(r.outcome = 'win') AS wins, COUNT(*) AS duels, COALESCE(SUM(CASE WHEN r.activity = 'pushup' THEN r.score END), 0) AS total, COALESCE(MAX(CASE WHEN r.activity = 'pushup' THEN r.score END), 0) AS best FROM duel_results r JOIN users u ON u.id = r.user_id WHERE r.opponent_type = 'human' GROUP BY u.id ORDER BY wins DESC, total DESC, u.username LIMIT 20").all();
     return json({ ok: true, you: user.username, players: rows.results });
   }
   if (pathname === "/api/results/ai" && request.method === "POST") {
@@ -91,7 +97,7 @@ async function handleProfile(request, env, pathname) {
     const valid = (n) => Number.isInteger(n) && n >= 0 && n <= 100;
     if (!body || !/^[a-zA-Z0-9-]{8,64}$/.test(body.id || "") || !/^[A-Z0-9-]{2,20}$/.test(body.name || "") || !valid(body.score) || !valid(body.opponentScore)) return fail("Résultat invalide.");
     const outcome = body.score > body.opponentScore ? "win" : body.score < body.opponentScore ? "loss" : "draw";
-    await env.DB.prepare("INSERT OR IGNORE INTO duel_results (match_id, user_id, opponent_name, opponent_type, score, opponent_score, outcome) VALUES (?, ?, ?, 'ai', ?, ?, ?)").bind("ai-" + body.id, user.id, body.name, body.score, body.opponentScore, outcome).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO duel_results (match_id, user_id, opponent_name, opponent_type, score, opponent_score, outcome, activity) VALUES (?, ?, ?, 'ai', ?, ?, ?, ?)").bind("ai-" + body.id, user.id, body.name, body.score, body.opponentScore, outcome, activityOf(body.activity)).run();
     return json({ ok: true });
   }
   return fail("Route inconnue.", 404);
@@ -102,7 +108,7 @@ async function handleMatchmaking(request, env, pathname) {
   const stub = env.MATCHMAKER.getByName("global-human-queue");
   const body = request.method === "POST" ? await readBody(request) : {};
   if (pathname === "/api/matchmaking/join" && request.method === "POST") {
-    return json(await stub.join({ userId: user.id, username: user.username }));
+    return json(await stub.join({ userId: user.id, username: user.username, activity: activityOf(body?.activity) }));
   }
   if (pathname === "/api/matchmaking/status" && request.method === "GET") {
     return json(await stub.status(user.id));
@@ -125,6 +131,10 @@ async function handleMatchmaking(request, env, pathname) {
   if (pathname === "/api/duel/ready" && request.method === "POST") {
     if (!body || typeof body.matchId !== "string") return fail("matchId manquant.");
     return json(await stub.markReady(user.id, body.matchId));
+  }
+  if (pathname === "/api/duel/reflex" && request.method === "POST") {
+    if (!body || typeof body.matchId !== "string" || !Number.isInteger(body.round) || !Number.isInteger(body.ms)) return fail("Réaction invalide.");
+    return json(await stub.reflexTap(user.id, body.matchId, body.round, body.ms));
   }
   if (pathname === "/api/duel/score" && request.method === "POST") {
     if (!body || typeof body.matchId !== "string" || !Number.isInteger(body.score)) return fail("Score ou matchId invalide.");
@@ -176,7 +186,34 @@ export class Matchmaker extends DurableObject {
         score_two INTEGER NOT NULL DEFAULT 0,
         started_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS invites (
+        invite_id TEXT PRIMARY KEY,
+        from_id TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        to_id TEXT NOT NULL,
+        to_name TEXT NOT NULL,
+        activity TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        match_id TEXT,
+        created_at INTEGER NOT NULL,
+        seen_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS reflex_plan (
+        match_id TEXT PRIMARY KEY,
+        delays TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS reflex_taps (
+        match_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        round INTEGER NOT NULL,
+        ms INTEGER NOT NULL,
+        PRIMARY KEY (match_id, user_id, round)
+      );
     `);
+    for (const table of ["queue", "matches"]) {
+      const columns = this.ctx.storage.sql.exec("SELECT name FROM pragma_table_info('" + table + "')").toArray().map((c) => c.name);
+      if (!columns.includes("activity")) this.ctx.storage.sql.exec("ALTER TABLE " + table + " ADD COLUMN activity TEXT NOT NULL DEFAULT 'pushup'");
+    }
   }
   async fetch(request) {
     const url = new URL(request.url);
@@ -237,7 +274,7 @@ export class Matchmaker extends DurableObject {
       const start = this.startRow(match.match_id);
       const now = Date.now();
       // Quitter pendant le chrono = forfait ; après le chrono = résultat normal.
-      if (start && now >= start.start_at) await this.finalize(match, now < start.start_at + DUEL_MS ? userId : null);
+      if (start && now >= start.start_at) await this.finalize(match, now < start.start_at + durationOf(match.activity) ? userId : null);
     }
   }
   finalRow(matchId) {
@@ -253,6 +290,7 @@ export class Matchmaker extends DurableObject {
     const id = match.match_id;
     if (!this.finalRow(id)) {
       this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", id, Date.now());
+      if (match.activity === "reflex") this.reflexRounds(match);
       this.ctx.storage.sql.exec("INSERT INTO duel_final (match_id, score_one, score_two, forfeit_user) SELECT match_id, score_one, score_two, ? FROM duel_state WHERE match_id = ?", forfeitUser, id);
       this.ctx.storage.sql.exec("UPDATE matches SET status = 'done' WHERE match_id = ?", id);
     }
@@ -261,11 +299,11 @@ export class Matchmaker extends DurableObject {
   async saveResult(match) {
     const final = this.finalRow(match.match_id);
     if (!final || final.saved) return;
-    const insert = this.env.DB.prepare("INSERT OR IGNORE INTO duel_results (match_id, user_id, opponent_name, opponent_type, score, opponent_score, outcome, forfeit) VALUES (?, ?, ?, 'human', ?, ?, ?, ?)");
+    const insert = this.env.DB.prepare("INSERT OR IGNORE INTO duel_results (match_id, user_id, opponent_name, opponent_type, score, opponent_score, outcome, forfeit, activity) VALUES (?, ?, ?, 'human', ?, ?, ?, ?, ?)");
     try {
       await this.env.DB.batch([
-        insert.bind(match.match_id, match.player_one, match.username_two, final.score_one, final.score_two, this.outcome(match, final, match.player_one), final.forfeit_user ? 1 : 0),
-        insert.bind(match.match_id, match.player_two, match.username_one, final.score_two, final.score_one, this.outcome(match, final, match.player_two), final.forfeit_user ? 1 : 0)
+        insert.bind(match.match_id, match.player_one, match.username_two, final.score_one, final.score_two, this.outcome(match, final, match.player_one), final.forfeit_user ? 1 : 0, match.activity),
+        insert.bind(match.match_id, match.player_two, match.username_one, final.score_two, final.score_one, this.outcome(match, final, match.player_two), final.forfeit_user ? 1 : 0, match.activity)
       ]);
       this.ctx.storage.sql.exec("UPDATE duel_final SET saved = 1 WHERE match_id = ?", match.match_id);
     } catch (error) {
@@ -273,13 +311,16 @@ export class Matchmaker extends DurableObject {
       await this.ctx.storage.setAlarm(Date.now() + 30000);
     }
   }
+  runningMatches() {
+    return this.ctx.storage.sql.exec("SELECT m.*, s.start_at FROM matches m JOIN duel_start s ON s.match_id = m.match_id WHERE m.status = 'ready'").toArray();
+  }
   async scheduleAlarm() {
-    const next = this.ctx.storage.sql.exec("SELECT MIN(s.start_at) AS at FROM duel_start s JOIN matches m ON m.match_id = s.match_id WHERE m.status = 'ready'").toArray()[0];
-    if (next && next.at) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, next.at + DUEL_MS + GRACE_MS));
+    const ends = this.runningMatches().map((m) => m.start_at + durationOf(m.activity) + GRACE_MS);
+    if (ends.length) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, Math.min(...ends)));
   }
   // Termine et enregistre les duels même si les deux joueurs ferment la page.
   async alarm() {
-    const due = this.ctx.storage.sql.exec("SELECT m.* FROM matches m JOIN duel_start s ON s.match_id = m.match_id WHERE m.status = 'ready' AND s.start_at <= ?", Date.now() - DUEL_MS - GRACE_MS).toArray();
+    const due = this.runningMatches().filter((m) => Date.now() >= m.start_at + durationOf(m.activity) + GRACE_MS);
     for (const match of due) await this.finalize(match, null);
     const unsaved = this.ctx.storage.sql.exec("SELECT m.* FROM matches m JOIN duel_final f ON f.match_id = m.match_id WHERE f.saved = 0").toArray();
     for (const match of unsaved) await this.saveResult(match);
@@ -302,17 +343,17 @@ export class Matchmaker extends DurableObject {
     this.ctx.storage.sql.exec("DELETE FROM queue WHERE joined_at < ? OR user_id = ?", now - 30000, player.userId);
     const existing = this.ctx.storage.sql.exec("SELECT user_id FROM queue WHERE user_id = ?", player.userId).toArray()[0];
     if (!existing) {
-      const opponent = this.ctx.storage.sql.exec("SELECT user_id, username FROM queue WHERE user_id != ? ORDER BY joined_at LIMIT 1", player.userId).toArray()[0];
+      const opponent = this.ctx.storage.sql.exec("SELECT user_id, username FROM queue WHERE user_id != ? AND activity = ? ORDER BY joined_at LIMIT 1", player.userId, player.activity).toArray()[0];
       if (opponent) {
         this.ctx.storage.sql.exec("DELETE FROM queue WHERE user_id IN (?, ?)", player.userId, opponent.user_id);
         const matchId = crypto.randomUUID();
         this.ctx.storage.sql.exec(
-          "INSERT INTO matches (match_id, player_one, username_one, player_two, username_two, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-          matchId, opponent.user_id, opponent.username, player.userId, player.username, now
+          "INSERT INTO matches (match_id, player_one, username_one, player_two, username_two, created_at, activity) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          matchId, opponent.user_id, opponent.username, player.userId, player.username, now, player.activity
         );
-        return { state: "found", matchId, opponent: { username: opponent.username, type: "HUMAIN" }, accepted: false };
+        return { state: "found", matchId, activity: player.activity, opponent: { username: opponent.username, type: "HUMAIN" }, accepted: false };
       }
-      this.ctx.storage.sql.exec("INSERT INTO queue (user_id, username, joined_at) VALUES (?, ?, ?)", player.userId, player.username, now);
+      this.ctx.storage.sql.exec("INSERT INTO queue (user_id, username, joined_at, activity) VALUES (?, ?, ?, ?)", player.userId, player.username, now, player.activity);
     }
     return { state: "searching", timeoutSeconds: 25 };
   }
@@ -347,11 +388,93 @@ export class Matchmaker extends DurableObject {
     const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
     if (!match || match.player_one !== userId && match.player_two !== userId) return { state: "not_ready" };
     const start = this.startRow(matchId);
-    if (match.status === "ready" && start && Date.now() >= start.start_at + DUEL_MS + GRACE_MS) await this.finalize(match, null);
+    if (match.status === "ready" && start && Date.now() >= start.start_at + durationOf(match.activity) + GRACE_MS) await this.finalize(match, null);
     else if (match.status !== "ready" && !this.finalRow(matchId)) return { state: "not_ready" };
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", matchId, Date.now());
+    if (match.activity === "reflex" && !this.finalRow(matchId)) this.reflexRounds(match);
     const state = this.ctx.storage.sql.exec("SELECT * FROM duel_state WHERE match_id = ?", matchId).toArray()[0];
     return this.duelView(match, state, userId);
+  }
+  // Manches terminées (les deux ont répondu, ou la manche est passée) et score en manches gagnées
+  reflexRounds(match, over = false) {
+    const start = this.startRow(match.match_id);
+    if (!start) return [];
+    const taps = this.ctx.storage.sql.exec("SELECT user_id, round, ms FROM reflex_taps WHERE match_id = ?", match.match_id).toArray();
+    const done = [], score = [0, 0];
+    for (let round = 0; round < ROUNDS; round++) {
+      const [one, two] = [match.player_one, match.player_two].map((id) => taps.find((t) => t.user_id === id && t.round === round)?.ms);
+      const passed = over || Date.now() >= start.start_at + (round + 1) * ROUND_MS + 1500;
+      if (!passed && (one === undefined || two === undefined)) continue;
+      const a = one > 0 ? one : Infinity, b = two > 0 ? two : Infinity;
+      const winner = a < b ? 1 : b < a ? 2 : 0;
+      if (winner) score[winner - 1]++;
+      done.push({ round, one: one ?? -2, two: two ?? -2, winner });
+    }
+    this.ctx.storage.sql.exec("UPDATE duel_state SET score_one = ?, score_two = ? WHERE match_id = ?", score[0], score[1], match.match_id);
+    return done;
+  }
+  async reflexTap(userId, matchId, round, ms) {
+    const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
+    if (!match || match.activity !== "reflex" || (match.player_one !== userId && match.player_two !== userId)) return { state: "not_ready" };
+    const start = this.startRow(matchId), plan = this.ctx.storage.sql.exec("SELECT delays FROM reflex_plan WHERE match_id = ?", matchId).toArray()[0];
+    if (match.status === "ready" && start && plan && !this.finalRow(matchId) && round >= 0 && round < ROUNDS) {
+      const now = Date.now(), opens = start.start_at + round * ROUND_MS, signal = opens + JSON.parse(plan.delays)[round];
+      // -1 = faux départ, -2 = raté. Une vraie réaction ne peut pas arriver avant le signal.
+      const valid = ms === -1 || ms === -2 || (ms >= REACT_MIN && ms <= REACT_MAX && now >= signal + ms - 250);
+      if (valid && now >= opens - 250 && now < opens + ROUND_MS + 1500) this.ctx.storage.sql.exec("INSERT OR IGNORE INTO reflex_taps (match_id, user_id, round, ms) VALUES (?, ?, ?, ?)", matchId, userId, round, ms);
+    }
+    return this.duelState(userId, matchId);
+  }
+
+  // ---------- Invitations entre amis ----------
+  async invite(from, to, activity) {
+    const now = Date.now(), id = crypto.randomUUID();
+    this.ctx.storage.sql.exec("DELETE FROM invites WHERE created_at < ?", now - 600000);
+    this.ctx.storage.sql.exec("UPDATE invites SET status = 'cancelled' WHERE from_id = ? AND status = 'pending'", from.userId);
+    this.ctx.storage.sql.exec("INSERT INTO invites (invite_id, from_id, from_name, to_id, to_name, activity, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, from.userId, from.username, to.userId, to.username, activityOf(activity), now, now);
+    return { inviteId: id, status: "pending" };
+  }
+  inviteRow(id) {
+    return this.ctx.storage.sql.exec("SELECT * FROM invites WHERE invite_id = ?", id).toArray()[0];
+  }
+  // Une invitation vaut 45 s, et seulement si celui qui invite attend toujours
+  inviteAlive(row) {
+    return row.status === "pending" && Date.now() - row.created_at < 45000 && Date.now() - row.seen_at < 10000;
+  }
+  async pendingInvite(userId) {
+    const row = this.ctx.storage.sql.exec("SELECT * FROM invites WHERE to_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1", userId).toArray()[0];
+    return row && this.inviteAlive(row) ? { id: row.invite_id, from: row.from_name, activity: row.activity } : null;
+  }
+  async inviteStatus(userId, id) {
+    const row = this.inviteRow(id);
+    if (!row || row.from_id !== userId) return { status: "expired" };
+    if (row.status === "pending") {
+      if (Date.now() - row.created_at >= 45000) return { status: "expired" };
+      this.ctx.storage.sql.exec("UPDATE invites SET seen_at = ? WHERE invite_id = ?", Date.now(), id);
+    }
+    return { status: row.status, matchId: row.match_id, activity: row.activity };
+  }
+  async cancelInvite(userId, id) {
+    this.ctx.storage.sql.exec("UPDATE invites SET status = 'cancelled' WHERE invite_id = ? AND from_id = ? AND status = 'pending'", id, userId);
+    return { status: "cancelled" };
+  }
+  async respondInvite(userId, id, accept) {
+    const row = this.inviteRow(id);
+    if (!row || row.to_id !== userId || !this.inviteAlive(row)) return { status: "expired" };
+    if (!accept) {
+      this.ctx.storage.sql.exec("UPDATE invites SET status = 'declined' WHERE invite_id = ?", id);
+      return { status: "declined" };
+    }
+    this.ctx.storage.sql.exec("UPDATE invites SET status = 'accepting' WHERE invite_id = ?", id);
+    for (const player of [row.from_id, row.to_id]) {
+      this.ctx.storage.sql.exec("DELETE FROM queue WHERE user_id = ?", player);
+      await this.endMatches(player);
+    }
+    const matchId = crypto.randomUUID();
+    // Les deux ont déjà dit oui : le duel est prêt tout de suite
+    this.ctx.storage.sql.exec("INSERT INTO matches (match_id, player_one, username_one, player_two, username_two, accepted_one, accepted_two, status, created_at, activity) VALUES (?, ?, ?, ?, ?, 1, 1, 'ready', ?, ?)", matchId, row.from_id, row.from_name, row.to_id, row.to_name, Date.now(), row.activity);
+    this.ctx.storage.sql.exec("UPDATE invites SET status = 'accepted', match_id = ? WHERE invite_id = ?", matchId, id);
+    return { status: "accepted", matchId, activity: row.activity };
   }
   startRow(matchId) {
     return this.ctx.storage.sql.exec("SELECT start_at FROM duel_start WHERE match_id = ?", matchId).toArray()[0];
@@ -363,6 +486,8 @@ export class Matchmaker extends DurableObject {
     const ready = this.ctx.storage.sql.exec("SELECT user_id FROM duel_ready WHERE match_id = ?", matchId).toArray().length;
     if (ready >= 2) {
       this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_start (match_id, start_at) VALUES (?, ?)", matchId, Date.now() + 8000);
+      const delays = Array.from(crypto.getRandomValues(new Uint32Array(ROUNDS)), (n) => 1500 + (n % 1700));
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO reflex_plan (match_id, delays) VALUES (?, ?)", matchId, JSON.stringify(delays));
       await this.scheduleAlarm();
     }
     return this.duelState(userId, matchId);
@@ -375,17 +500,26 @@ export class Matchmaker extends DurableObject {
     const start = this.startRow(matchId);
     const now = Date.now();
     // Hors du chrono, ou plus d'une pompe toutes les 0,6 s : refusé.
-    if (!start || now < start.start_at || now > start.start_at + DUEL_MS + GRACE_MS || this.finalRow(matchId) || score > Math.floor((now - start.start_at) / 600) + 1) return this.duelState(userId, matchId);
+    if (match.activity === "reflex" || !start || now < start.start_at || now > start.start_at + DUEL_MS + GRACE_MS || this.finalRow(matchId) || score > Math.floor((now - start.start_at) / 600) + 1) return this.duelState(userId, matchId);
     const column = match.player_one === userId ? "score_one" : "score_two";
     this.ctx.storage.sql.exec("UPDATE duel_state SET " + column + " = MAX(" + column + ", ?) WHERE match_id = ?", score, matchId);
     const state = this.ctx.storage.sql.exec("SELECT * FROM duel_state WHERE match_id = ?", matchId).toArray()[0];
     return this.duelView(match, state, userId);
   }
+  reflexHistory(match, userId) {
+    const first = match.player_one === userId, final = this.finalRow(match.match_id);
+    const rounds = this.reflexRounds(match, Boolean(final));
+    return rounds.map((r) => ({ round: r.round, you: first ? r.one : r.two, opponent: first ? r.two : r.one, winner: r.winner === 0 ? "none" : (r.winner === 1) === first ? "you" : "opponent" }));
+  }
   duelView(match, state, userId) {
     const first = match.player_one === userId;
     const final = this.finalRow(match.match_id);
     if (final) state = { ...state, score_one: final.score_one, score_two: final.score_two };
+    const plan = match.activity === "reflex" && this.ctx.storage.sql.exec("SELECT delays FROM reflex_plan WHERE match_id = ?", match.match_id).toArray()[0];
+    const rounds = plan ? this.reflexHistory(match, userId) : null;
     return {
+      activity: match.activity,
+      reflex: plan ? { delays: JSON.parse(plan.delays), rounds } : null,
       result: final ? { outcome: this.outcome(match, final, userId), forfeit: Boolean(final.forfeit_user) } : null,
       state: "active",
       matchId: match.match_id,
@@ -400,6 +534,7 @@ export class Matchmaker extends DurableObject {
     return {
       state: match.status === "ready" ? "ready" : "found",
       matchId: match.match_id,
+      activity: match.activity,
       opponent: { username: first ? match.username_two : match.username_one, type: "HUMAIN" },
       accepted: first ? Boolean(match.accepted_one) : Boolean(match.accepted_two),
       bothAccepted: Boolean(match.accepted_one && match.accepted_two)
@@ -428,6 +563,13 @@ export default {
     if (url.pathname === "/api/auth/me" && request.method === "GET") {
       const user = await authenticatedUser(request, env);
       return user ? json({ ok: true, user: { id: user.id, username: user.username, displayName: user.display_name } }) : fail("Connexion requise.", 401);
+    }
+    if (url.pathname === "/api/presence" || url.pathname === "/api/friends" || url.pathname.startsWith("/api/friends/") || url.pathname === "/api/invites" || url.pathname.startsWith("/api/invites/")) {
+      if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
+      const user = await authenticatedUser(request, env);
+      if (!user) return fail("Connexion requise.", 401);
+      const body = request.method === "POST" ? await readBody(request) : null;
+      return handleSocial(request, env, url, user, body, { json, fail, matchmaker: env.MATCHMAKER.getByName("global-human-queue") });
     }
     if (url.pathname === "/api/duel/signal" && request.method === "GET") {
       const protocols = (request.headers.get("Sec-WebSocket-Protocol") || "").split(",").map((p) => p.trim());
