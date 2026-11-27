@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
+const DUEL_MS = 60000, GRACE_MS = 2500;
+
 const json = (data, status = 200) => Response.json(data, {
   status,
   headers: { "Cache-Control": "no-store" }
@@ -71,6 +73,29 @@ async function createSession(env, user) {
     .bind(crypto.randomUUID(), user.id, await hash(token), expires).run();
   return json({ ok: true, token, expiresAt: expires, user: { id: user.id, username: user.username, displayName: user.display_name } }, 201);
 }
+async function handleProfile(request, env, pathname) {
+  const user = await authenticatedUser(request, env);
+  if (!user) return fail("Connexion requise.", 401);
+  if (pathname === "/api/me/stats" && request.method === "GET") {
+    const stats = await env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(outcome = 'loss'), 0) AS losses, COALESCE(SUM(outcome = 'draw'), 0) AS draws, COALESCE(SUM(score), 0) AS total, COALESCE(MAX(score), 0) AS best FROM duel_results WHERE user_id = ?").bind(user.id).first();
+    const history = await env.DB.prepare("SELECT opponent_name, opponent_type, score, opponent_score, outcome, forfeit, created_at FROM duel_results WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").bind(user.id).all();
+    return json({ ok: true, user: { username: user.username, displayName: user.display_name }, stats, history: history.results });
+  }
+  if (pathname === "/api/leaderboard" && request.method === "GET") {
+    // Seuls les duels contre des humains comptent.
+    const rows = await env.DB.prepare("SELECT u.username, SUM(r.outcome = 'win') AS wins, COUNT(*) AS duels, SUM(r.score) AS total, MAX(r.score) AS best FROM duel_results r JOIN users u ON u.id = r.user_id WHERE r.opponent_type = 'human' GROUP BY u.id ORDER BY wins DESC, total DESC, u.username LIMIT 20").all();
+    return json({ ok: true, you: user.username, players: rows.results });
+  }
+  if (pathname === "/api/results/ai" && request.method === "POST") {
+    const body = await readBody(request);
+    const valid = (n) => Number.isInteger(n) && n >= 0 && n <= 100;
+    if (!body || !/^[a-zA-Z0-9-]{8,64}$/.test(body.id || "") || !/^[A-Z0-9-]{2,20}$/.test(body.name || "") || !valid(body.score) || !valid(body.opponentScore)) return fail("Résultat invalide.");
+    const outcome = body.score > body.opponentScore ? "win" : body.score < body.opponentScore ? "loss" : "draw";
+    await env.DB.prepare("INSERT OR IGNORE INTO duel_results (match_id, user_id, opponent_name, opponent_type, score, opponent_score, outcome) VALUES (?, ?, ?, 'ai', ?, ?, ?)").bind("ai-" + body.id, user.id, body.name, body.score, body.opponentScore, outcome).run();
+    return json({ ok: true });
+  }
+  return fail("Route inconnue.", 404);
+}
 async function handleMatchmaking(request, env, pathname) {
   const user = await authenticatedUser(request, env);
   if (!user) return fail("Connexion requise pour jouer contre un humain.", 401);
@@ -138,6 +163,13 @@ export class Matchmaker extends DurableObject {
         match_id TEXT PRIMARY KEY,
         start_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS duel_final (
+        match_id TEXT PRIMARY KEY,
+        score_one INTEGER NOT NULL,
+        score_two INTEGER NOT NULL,
+        forfeit_user TEXT,
+        saved INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS duel_state (
         match_id TEXT PRIMARY KEY,
         score_one INTEGER NOT NULL DEFAULT 0,
@@ -198,8 +230,60 @@ export class Matchmaker extends DurableObject {
       }
     } catch {}
   }
-  endMatches(userId) {
-    this.ctx.storage.sql.exec("UPDATE matches SET status = 'done' WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready')", userId, userId);
+  async endMatches(userId) {
+    const open = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE (player_one = ? OR player_two = ?) AND status IN ('found','ready')", userId, userId).toArray();
+    for (const match of open) {
+      this.ctx.storage.sql.exec("UPDATE matches SET status = 'done' WHERE match_id = ?", match.match_id);
+      const start = this.startRow(match.match_id);
+      const now = Date.now();
+      // Quitter pendant le chrono = forfait ; après le chrono = résultat normal.
+      if (start && now >= start.start_at) await this.finalize(match, now < start.start_at + DUEL_MS ? userId : null);
+    }
+  }
+  finalRow(matchId) {
+    return this.ctx.storage.sql.exec("SELECT * FROM duel_final WHERE match_id = ?", matchId).toArray()[0];
+  }
+  outcome(match, final, userId) {
+    if (final.forfeit_user) return final.forfeit_user === userId ? "loss" : "win";
+    const mine = match.player_one === userId ? final.score_one : final.score_two;
+    const theirs = match.player_one === userId ? final.score_two : final.score_one;
+    return mine > theirs ? "win" : mine < theirs ? "loss" : "draw";
+  }
+  async finalize(match, forfeitUser) {
+    const id = match.match_id;
+    if (!this.finalRow(id)) {
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", id, Date.now());
+      this.ctx.storage.sql.exec("INSERT INTO duel_final (match_id, score_one, score_two, forfeit_user) SELECT match_id, score_one, score_two, ? FROM duel_state WHERE match_id = ?", forfeitUser, id);
+      this.ctx.storage.sql.exec("UPDATE matches SET status = 'done' WHERE match_id = ?", id);
+    }
+    await this.saveResult(match);
+  }
+  async saveResult(match) {
+    const final = this.finalRow(match.match_id);
+    if (!final || final.saved) return;
+    const insert = this.env.DB.prepare("INSERT OR IGNORE INTO duel_results (match_id, user_id, opponent_name, opponent_type, score, opponent_score, outcome, forfeit) VALUES (?, ?, ?, 'human', ?, ?, ?, ?)");
+    try {
+      await this.env.DB.batch([
+        insert.bind(match.match_id, match.player_one, match.username_two, final.score_one, final.score_two, this.outcome(match, final, match.player_one), final.forfeit_user ? 1 : 0),
+        insert.bind(match.match_id, match.player_two, match.username_one, final.score_two, final.score_one, this.outcome(match, final, match.player_two), final.forfeit_user ? 1 : 0)
+      ]);
+      this.ctx.storage.sql.exec("UPDATE duel_final SET saved = 1 WHERE match_id = ?", match.match_id);
+    } catch (error) {
+      console.error("Enregistrement du résultat impossible:", error);
+      await this.ctx.storage.setAlarm(Date.now() + 30000);
+    }
+  }
+  async scheduleAlarm() {
+    const next = this.ctx.storage.sql.exec("SELECT MIN(s.start_at) AS at FROM duel_start s JOIN matches m ON m.match_id = s.match_id WHERE m.status = 'ready'").toArray()[0];
+    if (next && next.at) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, next.at + DUEL_MS + GRACE_MS));
+  }
+  // Termine et enregistre les duels même si les deux joueurs ferment la page.
+  async alarm() {
+    const due = this.ctx.storage.sql.exec("SELECT m.* FROM matches m JOIN duel_start s ON s.match_id = m.match_id WHERE m.status = 'ready' AND s.start_at <= ?", Date.now() - DUEL_MS - GRACE_MS).toArray();
+    for (const match of due) await this.finalize(match, null);
+    const unsaved = this.ctx.storage.sql.exec("SELECT m.* FROM matches m JOIN duel_final f ON f.match_id = m.match_id WHERE f.saved = 0").toArray();
+    for (const match of unsaved) await this.saveResult(match);
+    await this.scheduleAlarm();
   }
   expireMatches() {
     const now = Date.now();
@@ -207,14 +291,14 @@ export class Matchmaker extends DurableObject {
   }
   async leave(userId) {
     this.ctx.storage.sql.exec("DELETE FROM queue WHERE user_id = ?", userId);
-    this.endMatches(userId);
+    await this.endMatches(userId);
     return { state: "left" };
   }
   async join(player) {
     const now = Date.now();
     this.expireMatches();
     // Une nouvelle recherche termine toujours l'ancien duel de ce joueur.
-    this.endMatches(player.userId);
+    await this.endMatches(player.userId);
     this.ctx.storage.sql.exec("DELETE FROM queue WHERE joined_at < ? OR user_id = ?", now - 30000, player.userId);
     const existing = this.ctx.storage.sql.exec("SELECT user_id FROM queue WHERE user_id = ?", player.userId).toArray()[0];
     if (!existing) {
@@ -261,7 +345,10 @@ export class Matchmaker extends DurableObject {
   }
   async duelState(userId, matchId) {
     const match = this.ctx.storage.sql.exec("SELECT * FROM matches WHERE match_id = ?", matchId).toArray()[0];
-    if (!match || match.status !== "ready" || (match.player_one !== userId && match.player_two !== userId)) return { state: "not_ready" };
+    if (!match || match.player_one !== userId && match.player_two !== userId) return { state: "not_ready" };
+    const start = this.startRow(matchId);
+    if (match.status === "ready" && start && Date.now() >= start.start_at + DUEL_MS + GRACE_MS) await this.finalize(match, null);
+    else if (match.status !== "ready" && !this.finalRow(matchId)) return { state: "not_ready" };
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", matchId, Date.now());
     const state = this.ctx.storage.sql.exec("SELECT * FROM duel_state WHERE match_id = ?", matchId).toArray()[0];
     return this.duelView(match, state, userId);
@@ -271,10 +358,13 @@ export class Matchmaker extends DurableObject {
   }
   async markReady(userId, matchId) {
     const view = await this.duelState(userId, matchId);
-    if (view.state !== "active") return view;
+    if (view.state !== "active" || view.result) return view;
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_ready (match_id, user_id) VALUES (?, ?)", matchId, userId);
     const ready = this.ctx.storage.sql.exec("SELECT user_id FROM duel_ready WHERE match_id = ?", matchId).toArray().length;
-    if (ready >= 2) this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_start (match_id, start_at) VALUES (?, ?)", matchId, Date.now() + 8000);
+    if (ready >= 2) {
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_start (match_id, start_at) VALUES (?, ?)", matchId, Date.now() + 8000);
+      await this.scheduleAlarm();
+    }
     return this.duelState(userId, matchId);
   }
   async updateDuelScore(userId, matchId, score) {
@@ -283,7 +373,9 @@ export class Matchmaker extends DurableObject {
     if (!match || match.status !== "ready" || (match.player_one !== userId && match.player_two !== userId)) return { state: "not_ready" };
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO duel_state (match_id, started_at) VALUES (?, ?)", matchId, Date.now());
     const start = this.startRow(matchId);
-    if (!start || Date.now() < start.start_at) return this.duelState(userId, matchId);
+    const now = Date.now();
+    // Hors du chrono, ou plus d'une pompe toutes les 0,6 s : refusé.
+    if (!start || now < start.start_at || now > start.start_at + DUEL_MS + GRACE_MS || this.finalRow(matchId) || score > Math.floor((now - start.start_at) / 600) + 1) return this.duelState(userId, matchId);
     const column = match.player_one === userId ? "score_one" : "score_two";
     this.ctx.storage.sql.exec("UPDATE duel_state SET " + column + " = MAX(" + column + ", ?) WHERE match_id = ?", score, matchId);
     const state = this.ctx.storage.sql.exec("SELECT * FROM duel_state WHERE match_id = ?", matchId).toArray()[0];
@@ -291,7 +383,10 @@ export class Matchmaker extends DurableObject {
   }
   duelView(match, state, userId) {
     const first = match.player_one === userId;
+    const final = this.finalRow(match.match_id);
+    if (final) state = { ...state, score_one: final.score_one, score_two: final.score_two };
     return {
+      result: final ? { outcome: this.outcome(match, final, userId), forfeit: Boolean(final.forfeit_user) } : null,
       state: "active",
       matchId: match.match_id,
       you: { username: first ? match.username_one : match.username_two, score: first ? state.score_one : state.score_two },
@@ -343,6 +438,9 @@ export default {
       const headers = new Headers(request.headers);
       headers.set("X-PushUp-User", user.id);
       return stub.fetch(new Request(request, { headers }));
+    }
+    if (url.pathname === "/api/me/stats" || url.pathname === "/api/leaderboard" || url.pathname === "/api/results/ai") {
+      return handleProfile(request, env, url.pathname);
     }
     if (url.pathname.startsWith("/api/matchmaking/") || url.pathname.startsWith("/api/duel/")) {
       if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
