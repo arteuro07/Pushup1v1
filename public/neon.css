@@ -156,3 +156,7 @@ dialog,.match-dialog{border-radius:20px;border-color:#39d9ff88;box-shadow:0 0 50
   .hero-actions .button{flex:1;min-width:0;padding-left:8px;padding-right:8px;font-size:10px;letter-spacing:.3px;white-space:nowrap;justify-content:center}
   .hero-stage{height:190px;margin-top:6px}
 }
+
+/* Accueil sans compte : bouton d'inscription */
+.avatar.signup-pill{width:auto;height:36px;padding:0 14px;display:grid;place-items:center;border-radius:18px;background:#c8ff38;border-color:#c8ff38;color:#0b1220;font-size:11px;letter-spacing:.8px;text-decoration:none;box-shadow:0 0 18px #c8ff3877}
+@media(max-width:389px){.topbar .status{display:none}}

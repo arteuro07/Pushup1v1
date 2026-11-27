@@ -3,7 +3,7 @@ const token = localStorage.getItem("pushup_token") || "";
 async function api(path) {
   const response = await fetch(path, { headers: { Authorization: "Bearer " + token } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Erreur serveur (" + response.status + ").");
+  if (!response.ok) throw Object.assign(new Error(data.error || "Erreur serveur (" + response.status + ")."), { status: response.status });
   return data;
 }
 function row(body, cells, empty, cls) {
@@ -17,8 +17,13 @@ function row(body, cells, empty, cls) {
   }
   $(body).append(tr);
 }
+// Sans compte : écran d'inscription, qui ramène ensuite sur le même onglet
+function goToSignup() {
+  const tab = location.hash.slice(1);
+  location.replace("/inscription.html?retour=profil" + (tab ? "&onglet=" + encodeURIComponent(tab) : ""));
+}
 async function load() {
-  if (!token) { $("#profile-message").textContent = "Connecte-toi d'abord : sur l'accueil, touche « Lancer un duel »."; return; }
+  if (!token) return goToSignup();
   try {
     const [me, board] = await Promise.all([api("/api/me/stats"), api("/api/leaderboard")]);
     $("#display-name").textContent = me.user.displayName;
@@ -38,6 +43,7 @@ async function load() {
     $("#profile-message").hidden = true;
     $("#profile-content").hidden = false;
   } catch (error) {
+    if (error.status === 401) { localStorage.removeItem("pushup_token"); return goToSignup(); }
     $("#profile-message").textContent = error.message;
   }
 }

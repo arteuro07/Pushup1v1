@@ -2,7 +2,6 @@ const dialog = document.querySelector("#duel-dialog");
 const $ = (selector) => document.querySelector(selector);
 const API = "";
 let token = localStorage.getItem("pushup_token") || "";
-let authMode = "register";
 let searchTimer = null;
 let pollTimer = null;
 let secondsLeft = 25;
@@ -31,7 +30,7 @@ async function api(path, options = {}) {
   if (token) headers.Authorization = "Bearer " + token;
   const response = await fetch(API + path, { ...options, headers });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Erreur serveur (" + response.status + ").");
+  if (!response.ok) throw Object.assign(new Error(data.error || "Erreur serveur (" + response.status + ")."), { status: response.status });
   return data;
 }
 
@@ -45,20 +44,11 @@ function stopSearchVisuals() {
   $("#cancel-search").hidden = true;
   $("#search-arena").classList.remove("is-searching");
 }
-function showAuth() {
-  $("#auth-panel").hidden = false;
-  $("#match-content").hidden = true;
-  $("#auth-feedback").textContent = "";
-  $("#auth-title").textContent = authMode === "register" ? "REJOINS L’ARÈNE" : "BON RETOUR";
-  $("#auth-submit").textContent = authMode === "register" ? "CRÉER MON COMPTE" : "SE CONNECTER";
-  $("#auth-display-label").hidden = authMode !== "register";
-  $("#auth-display").hidden = authMode !== "register";
-  $("#auth-password").autocomplete = authMode === "register" ? "new-password" : "current-password";
-  $("#auth-switch").textContent = authMode === "register" ? "Déjà un compte ? Se connecter" : "Nouveau ici ? Créer un compte";
-}
-function showMatchContent() {
-  $("#auth-panel").hidden = true;
-  $("#match-content").hidden = false;
+// L'inscription a son propre écran ; il ramène au duel une fois terminé
+function goToSignup() { location.assign("/inscription.html?retour=duel"); }
+function forgetSession() {
+  token = "";
+  localStorage.removeItem("pushup_token");
 }
 function resetMatch() {
   stopTimers();
@@ -81,48 +71,23 @@ function resetMatch() {
   $("#search-clock").textContent = "00:25";
 }
 async function openMatch() {
+  if (!token) { goToSignup(); return; }
   resetMatch();
+  $("#match-content").hidden = false;
   dialog?.showModal();
-  if (!token) { showAuth(); return; }
   try {
     const data = await api("/api/auth/me");
-    showMatchContent();
     $("#match-feedback").textContent = "Connecté : " + data.user.displayName + " (@" + data.user.username + ").";
-  } catch {
-    token = "";
-    localStorage.removeItem("pushup_token");
-    showAuth();
+  } catch (error) {
+    // Seule une session refusée déconnecte ; une coupure réseau affiche juste l'erreur
+    if (error.status !== 401) { $("#match-feedback").textContent = error.message; return; }
+    forgetSession();
+    goToSignup();
   }
 }
 $("#start-duel")?.addEventListener("click", openMatch);
 $("#create-duel")?.addEventListener("click", openMatch);
 $("#close-match")?.addEventListener("click", () => { stopTimers(); dialog.close(); });
-$("#auth-switch")?.addEventListener("click", () => {
-  authMode = authMode === "register" ? "login" : "register";
-  showAuth();
-});
-$("#auth-submit")?.addEventListener("click", async () => {
-  const username = $("#auth-username").value.trim();
-  const password = $("#auth-password").value;
-  const displayName = $("#auth-display").value.trim() || username;
-  $("#auth-submit").disabled = true;
-  $("#auth-feedback").textContent = "Connexion au serveur…";
-  try {
-    const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
-    const data = await api(endpoint, {
-      method: "POST",
-      body: JSON.stringify({ username, password, displayName })
-    });
-    token = data.token;
-    localStorage.setItem("pushup_token", token);
-    showMatchContent();
-    $("#match-feedback").textContent = "Bienvenue " + data.user.displayName + " ! Tu peux rejoindre le matchmaking.";
-  } catch (error) {
-    $("#auth-feedback").textContent = error.message;
-  } finally {
-    $("#auth-submit").disabled = false;
-  }
-});
 
 function showAiOpponent() {
   stopTimers();
@@ -274,6 +239,15 @@ $("#accept-opponent")?.addEventListener("click", async () => {
     $("#match-feedback").textContent = error.message;
   }
 });
+
+// Visiteur sans compte : l'icône du haut devient un bouton d'inscription
+const profileLink = $(".profile-link");
+if (!token && profileLink) {
+  profileLink.href = "/inscription.html";
+  profileLink.textContent = "S’INSCRIRE";
+  profileLink.setAttribute("aria-label", "Créer un compte ou se connecter");
+  profileLink.classList.add("signup-pill");
+}
 
 fetch("/api/health")
   .then((response) => response.ok ? response.json() : Promise.reject())
