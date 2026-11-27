@@ -1,80 +1,140 @@
-// Athlète holographique : mains et pieds fixes au sol, coudes calculés pour une vraie pompe.
-export function createAthlete(THREE, color) {
-  const group = new THREE.Group(), body = new THREE.Group();
-  body.position.x = -0.2;
-  group.add(body);
-  const skin = new THREE.MeshStandardMaterial({ color: 0x10192b, emissive: color, emissiveIntensity: 0.26, roughness: 0.35, metalness: 0.4 });
-  const limbs = skin.clone();
-  limbs.emissiveIntensity = 0.7;
-  const glow = new THREE.MeshBasicMaterial({ color });
-  const unit = new THREE.CylinderGeometry(1, 0.78, 1, 10), ball = new THREE.SphereGeometry(1, 14, 10);
-  const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
-  const bone = (radius, material = skin) => { const mesh = new THREE.Mesh(unit, material); mesh.userData.r = radius; body.add(mesh); return mesh; };
-  const joint = (radius, material = glow) => { const mesh = new THREE.Mesh(ball, material); mesh.scale.setScalar(radius); body.add(mesh); return mesh; };
-  const place = (mesh, a, b) => {
-    dir.subVectors(b, a);
-    const length = dir.length() || 0.001;
-    mesh.position.copy(a).addScaledVector(dir, 0.5);
-    mesh.scale.set(mesh.userData.r, length, mesh.userData.r);
-    mesh.quaternion.setFromUnitVectors(up, dir.divideScalar(length));
+// Athlète réaliste (corps MakeHuman, licence CC0) animé en pompe : pieds et mains fixes au sol.
+let download = null;
+const fetchModel = () => (download ||= fetch("/models/athlete.bin").then((r) => {
+  if (!r.ok) throw new Error("Athlète 3D : erreur HTTP " + r.status);
+  return r.arrayBuffer();
+}).catch((error) => { download = null; throw error; }));
+
+function decode(buffer) {
+  const size = new DataView(buffer).getUint32(0, true);
+  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
+  let offset = 4 + size;
+  const take = (Type, length) => { const data = new Type(buffer, offset, length); offset += data.byteLength; return data; };
+  const n = info.vertices;
+  return { info, positions: take(Float32Array, n * 3), bones: take(Uint8Array, n * 4), weights: take(Uint8Array, n * 4), indices: take(Uint16Array, info.indices) };
+}
+
+const LOOKS = {
+  skin: { color: 0x8a5537, roughness: 0.52 },
+  shirt: { color: 0xffffff, roughness: 0.86 },
+  shorts: { color: 0x16181d, roughness: 0.9 },
+  shoes: { color: 0xd9dbe0, roughness: 0.5 },
+  hair: { color: 0x120d0a, roughness: 1 },
+  eyes: { color: 0x1b100b, roughness: 0.25 }
+};
+
+export async function loadAthlete(THREE, shirtColor) {
+  const { info, positions, bones, weights, indices } = decode(await fetchModel());
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("skinIndex", new THREE.BufferAttribute(bones, 4));
+  geometry.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4, true));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.computeVertexNormals();
+  const materials = info.groups.map((group, i) => {
+    geometry.addGroup(group.start, group.count, i);
+    const look = { ...LOOKS[group.name] };
+    if (group.name === "shirt") look.color = shirtColor;
+    return new THREE.MeshStandardMaterial({ ...look, metalness: 0 });
+  });
+
+  const mesh = new THREE.SkinnedMesh(geometry, materials);
+  mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  const list = info.bones.map(() => { const bone = new THREE.Bone(); bone.matrixAutoUpdate = false; mesh.add(bone); return bone; });
+  mesh.bind(new THREE.Skeleton(list, list.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+  const bone = Object.fromEntries(info.bones.map((name, i) => [name, list[i]]));
+
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  const P = Object.fromEntries(Object.entries(info.points).map(([name, p]) => [name, V(...p)]));
+  const mid = (a, b) => a.clone().add(b).multiplyScalar(0.5);
+  // Rotation qui amène le repère (direction, référence) de la pose d'origine vers la pose voulue
+  const basis = (dir, ref) => {
+    const y = dir.clone().normalize(), z = ref.clone().addScaledVector(y, -ref.dot(y)).normalize();
+    return new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z);
   };
-  const V = () => new THREE.Vector3();
-  const sides = [1, -1].map((side) => ({
-    side, upper: bone(0.1, limbs), fore: bone(0.078, limbs), thigh: bone(0.12), shin: bone(0.085),
-    shoulder: joint(0.1), elbow: joint(0.072), hand: joint(0.085), knee: joint(0.07), foot: joint(0.085),
-    s: V(), e: V(), h: V(), hip: V(), k: V(), a: V()
-  }));
-  const torso = bone(0.25), chest = joint(0.25, skin), pelvis = joint(0.2, skin), head = joint(0.2, skin);
-  const visor = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 24, Math.PI), glow);
-  body.add(visor);
-  const ankle = V().set(1.25, 0.12, 0), neck = V(), middle = V(), line = V(), normal = V();
-  const length = Math.hypot(1.8, 0.83), top = Math.asin(0.83 / length), bottom = Math.asin(0.23 / length);
+  const turn = (dir0, ref0, dir1, ref1) => basis(dir1, ref1).multiply(basis(dir0, ref0).transpose());
+  const move = (rotation, from, to) => new THREE.Matrix4().makeTranslation(to.x, to.y, to.z).multiply(rotation).multiply(new THREE.Matrix4().makeTranslation(-from.x, -from.y, -from.z));
+
+  const ankle0 = mid(P.ankleL, P.ankleR), up0 = mid(P.shoulderL, P.shoulderR).sub(ankle0).normalize(), front0 = V(0, 0, 1);
+  const ankle1 = V(0.74, 0.15, 0);
+  // Corps gainé : tout le buste et les jambes pivotent autour des chevilles
+  const trunk = (t) => move(turn(up0, front0, V(-Math.cos(t), Math.sin(t), 0), V(-Math.sin(t), -Math.cos(t), 0)), ankle0, ankle1);
+  const angleFor = (height) => {
+    let low = -0.2, high = 1.2;
+    for (let i = 0; i < 30; i++) { const m = (low + high) / 2; if (P.shoulderL.clone().applyMatrix4(trunk(m)).y > height) high = m; else low = m; }
+    return low;
+  };
+  const upperLength = P.elbowL.distanceTo(P.shoulderL), lowerLength = P.wristL.distanceTo(P.elbowL), wristHeight = 0.05;
+  const top = angleFor(wristHeight + (upperLength + lowerLength) * 0.955), bottom = angleFor(wristHeight + 0.23);
+  const arms = [["L", 1], ["R", -1]].map(([s, side]) => {
+    const shoulder = P["shoulder" + s].clone().applyMatrix4(trunk(top));
+    const palm = P["index" + s].clone().sub(P["wrist" + s]).cross(P["pinky" + s].clone().sub(P["wrist" + s])).normalize();
+    if (palm.y > 0) palm.negate();
+    return { s, side, palm, hand: V(shoulder.x - 0.02, wristHeight, shoulder.z * 1.2) };
+  });
+  const pivot = (angle, at) => move(new THREE.Matrix4().makeRotationZ(angle), at, at);
+  const set = (name, matrix) => bone[name].matrix.copy(matrix);
+
   function setDepth(depth) {
     const t = top + (bottom - top) * Math.min(1, Math.max(0, depth));
-    neck.set(ankle.x - length * Math.cos(t), ankle.y + length * Math.sin(t), 0);
-    line.subVectors(neck, ankle).normalize();
-    middle.copy(ankle).lerp(neck, 0.54);
-    place(torso, middle, neck);
-    chest.position.copy(neck).addScaledVector(line, -0.08);
-    pelvis.position.copy(middle);
-    head.position.copy(neck).addScaledVector(line, 0.37).y += 0.04;
-    visor.position.copy(head.position);
-    visor.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-    for (const p of sides) {
-      p.s.set(neck.x, neck.y - 0.02, 0.3 * p.side);
-      p.h.set(-0.52, 0.06, 0.34 * p.side);
-      const dx = p.h.x - p.s.x, dy = p.h.y - p.s.y, d = Math.min(0.939, Math.hypot(dx, dy)), bend = Math.sqrt(0.47 * 0.47 - d * d / 4);
-      normal.set(-dy, dx, 0).normalize();
-      if (normal.x < 0) normal.negate();
-      p.e.copy(p.s).add(p.h).multiplyScalar(0.5).addScaledVector(normal, bend);
-      p.e.z += 0.1 * p.side * depth;
-      p.hip.copy(middle).z = 0.15 * p.side;
-      p.a.copy(ankle).z = 0.14 * p.side;
-      p.k.copy(p.hip).lerp(p.a, 0.5);
-      place(p.upper, p.s, p.e); place(p.fore, p.e, p.h); place(p.thigh, p.hip, p.k); place(p.shin, p.k, p.a);
-      p.shoulder.position.copy(p.s); p.elbow.position.copy(p.e); p.hand.position.copy(p.h); p.knee.position.copy(p.k); p.foot.position.copy(p.a);
+    const body = trunk(t);
+    for (const name of ["hips", "spine", "chest", "thighL", "thighR", "shinL", "shinR", "footL", "footR"]) set(name, body);
+    // La tête se relève pour regarder devant
+    const neck = pivot(-0.2, P.neck.clone().applyMatrix4(body)).multiply(body);
+    set("neck", neck);
+    set("head", pivot(-0.3, P.headBase.clone().applyMatrix4(neck)).multiply(neck));
+    for (const arm of arms) {
+      const { s, side } = arm, shoulder0 = P["shoulder" + s], elbow0 = P["elbow" + s], wrist0 = P["wrist" + s];
+      const shoulder = shoulder0.clone().applyMatrix4(body);
+      const reach = arm.hand.clone().sub(shoulder), d = Math.min(reach.length(), upperLength + lowerLength - 0.002), dir = reach.normalize();
+      const a = (upperLength ** 2 - lowerLength ** 2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, upperLength ** 2 - a * a));
+      const pole = V(1, 0.2, side * 0.75).addScaledVector(dir, -V(1, 0.2, side * 0.75).dot(dir)).normalize();
+      const elbow = shoulder.clone().addScaledVector(dir, a).addScaledVector(pole, h);
+      const wrist = shoulder.clone().addScaledVector(dir, d);
+      const upper = elbow.clone().sub(shoulder), lower = wrist.clone().sub(elbow).normalize(), back = V(0, 0, -1);
+      set("upperarm" + s, move(turn(elbow0.clone().sub(shoulder0), back, upper, pole), shoulder0, shoulder));
+      const forearm = turn(wrist0.clone().sub(elbow0), back, lower, pole);
+      set("forearm" + s, move(forearm, elbow0, elbow));
+      // Rotation du poignet répartie sur la fin de l'avant-bras
+      const flat = V(0, -1, 0).addScaledVector(lower, lower.y).normalize();
+      const now = arm.palm.clone().applyMatrix4(forearm);
+      now.addScaledVector(lower, -now.dot(lower)).normalize();
+      const twist = Math.atan2(now.clone().cross(flat).dot(lower), now.dot(flat));
+      set("twist" + s, move(new THREE.Matrix4().makeRotationAxis(lower, twist * 0.6).multiply(forearm), elbow0, elbow));
+      set("hand" + s, move(turn(P["middle" + s].clone().sub(wrist0), arm.palm, V(-1, -0.16, 0), V(0, -1, 0)), wrist0, wrist));
     }
+    mesh.updateMatrixWorld(true);
   }
   setDepth(0);
+  const group = new THREE.Group();
+  group.scale.setScalar(1.3);
+  group.add(mesh);
   return { group, setDepth };
 }
 
-export function addLights(THREE, scene, color) {
-  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x101828, 1.6));
-  const key = new THREE.DirectionalLight(0xffffff, 1.8);
-  key.position.set(2, 4, 4);
-  scene.add(key);
-  const rim = new THREE.PointLight(color, 14, 9);
-  rim.position.set(-1.5, 1.8, -1.5);
-  scene.add(rim);
+export function addLights(THREE, scene) {
+  scene.add(new THREE.HemisphereLight(0xfff1dd, 0x2a2320, 1.15));
+  const key = new THREE.DirectionalLight(0xfff0da, 2.5);
+  key.position.set(1.6, 4, 2.6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.02;
+  Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 0.5, far: 9 });
+  const rim = new THREE.DirectionalLight(0x9cc4ff, 1.6);
+  rim.position.set(-2.5, 2, -2.5);
+  scene.add(key, rim);
 }
 
-export function neonFloor(THREE, color) {
-  const floor = new THREE.Group();
-  for (const [inner, outer, opacity] of [[1.62, 1.66, 0.95], [1.9, 1.915, 0.45], [0, 1.62, 0.07]]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 64), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2;
-    floor.add(ring);
-  }
-  return floor;
+// Tapis de sol de salle de sport, avec ombre portée
+export function gymMat(THREE) {
+  const mat = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.05, 1.3), new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.95 }));
+  mat.position.y = -0.032;
+  mat.receiveShadow = true;
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.035, 1.35), new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.9 }));
+  edge.position.y = -0.045;
+  const group = new THREE.Group();
+  group.add(mat, edge);
+  return group;
 }

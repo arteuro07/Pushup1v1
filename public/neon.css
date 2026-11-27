@@ -1,19 +1,21 @@
 /* Thème « Néon Arena » : chargé après les autres feuilles de style. */
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap');
 :root{--bg:#070b14;--panel:#101828cc;--line:#26354f;--muted:#a3b1c9}
-html{background:#070b14}
+html{background:#14110f}
 body,.duel-body{background:transparent;font-family:'Chakra Petch',sans-serif}
 button,input,.button{font-family:'Chakra Petch',sans-serif}
 #arena-bg{position:fixed;inset:0;width:100%;height:100lvh;z-index:-1;pointer-events:none}
 .ambient{display:none}
+/* Voile sombre sur la salle de sport pour garder le texte lisible */
+#arena-shade{position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#07090dcc 0%,#07090d73 22%,#07090d66 62%,#07090dd9 100%)}
 
 .brand-mark{border-radius:6px;box-shadow:0 0 18px #c8ff3877}
 .button{border-radius:14px}
 .button-primary{box-shadow:0 0 22px #c8ff3866}
 .button-ghost{background:#0b1220b3;border-color:#52617c}
-h1,h2{text-shadow:0 0 28px #39d9ff33}
+h1,h2{text-shadow:0 3px 18px #000c}
 .hero h1{font-size:clamp(44px,11.5vw,96px);line-height:.94;letter-spacing:-1px}
-.hero h1 em,h2 em{text-shadow:0 0 26px #c8ff3877}
+.hero h1 em,h2 em{text-shadow:0 3px 18px #000c}
 .section-heading h2{font-size:clamp(28px,5vw,44px)}
 .duel-copy h3{font-size:36px}
 .stat-card,.duel-panel,.steps article,.empty-rank,.live-card,.rules-card{background:#101828cc;border-radius:16px;border-color:#26354f}
@@ -139,3 +141,7 @@ dialog,.match-dialog{border-radius:20px;border-color:#39d9ff88;box-shadow:0 0 50
 @keyframes ripple{from{transform:scale(0);opacity:1}to{transform:scale(12);opacity:0}}
 @media(prefers-reduced-motion:reduce){.ripple,.button-primary::after,.nav-duel .nav-icon::before,.nav-duel .nav-icon::after{display:none}}
 @media(max-width:359px){.nav-item{font-size:7.5px;letter-spacing:0}}
+
+/* Textes lisibles sur le décor réaliste */
+.hero-copy,.hero-meta,.eyebrow{color:#e4e8ef;text-shadow:0 1px 8px #000}
+.eyebrow{color:#c8ff38}
