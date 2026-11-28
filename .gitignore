@@ -1,2 +1,8 @@
 public/vendor/
 node_modules/
+public/studio.js
+public/studio.js.map
+public/fonts/
+out/
+voices/
+__pycache__/

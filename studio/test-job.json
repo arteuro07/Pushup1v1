@@ -1,0 +1,51 @@
+{
+ "v": 1,
+ "title": "3 erreurs Free Fire",
+ "theme": "neon",
+ "handle": "@ART_EURO",
+ "voice": "siwis",
+ "subtitles": true,
+ "progress": true,
+ "sfx": true,
+ "scenes": [
+  {
+   "type": "hook",
+   "duration": 5,
+   "narration": "Trois erreurs qui te font perdre en Free Fire. La troisième, presque tout le monde la fait.",
+   "kicker": "FREE FIRE",
+   "title": "3 *ERREURS* QUI TE FONT PERDRE",
+   "sub": "La 3e, presque tout le monde la fait"
+  },
+  {
+   "type": "tactic",
+   "duration": 5,
+   "narration": "Erreur numéro un : rester à découvert. Cherche d'abord un mur, ensuite seulement tu tires.",
+   "title": "ERREUR 1 : *À DÉCOUVERT*",
+   "preset": "cover",
+   "captions": "Il te voit en premier\nCours derrière un mur\nTire ensuite"
+  },
+  {
+   "type": "tactic",
+   "duration": 5,
+   "narration": "Erreur numéro deux : attendre la zone. Pars tôt, et tu choisis ta position avant les autres.",
+   "title": "ERREUR 2 : *LA ZONE*",
+   "preset": "zone",
+   "captions": "La zone se referme\nPars avant qu'elle arrive\nChoisis ta position"
+  },
+  {
+   "type": "list",
+   "duration": 5,
+   "narration": "Erreur numéro trois : fouiller trop longtemps. Tu n'écoutes plus les pas, et tu te fais surprendre.",
+   "title": "ERREUR 3 : *LE LOOT*",
+   "items": "Tu fouilles trop longtemps\nTu n'écoutes plus les pas\nTu te fais surprendre"
+  },
+  {
+   "type": "outro",
+   "duration": 5,
+   "narration": "Et toi, tu fais laquelle ? Réponds en commentaire et sauvegarde la vidéo.",
+   "title": "TU FAIS *LAQUELLE* ?",
+   "action": "SAUVEGARDE LA VIDÉO",
+   "sub": "Réponds en commentaire"
+  }
+ ]
+}

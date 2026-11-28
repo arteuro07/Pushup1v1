@@ -1,0 +1,103 @@
+name: Fabriquer une vidéo
+run-name: "Vidéo ${{ inputs.id || 'essai' }}"
+
+# Le studio (téléphone) déclenche ce travail. Le « push » sert aux essais de la fabrication.
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: Identifiant de la vidéo
+        required: true
+        type: string
+      engine:
+        description: Moteur
+        required: true
+        type: choice
+        options: [remotion, manim]
+      job:
+        description: Description de la vidéo (JSON)
+        required: true
+        type: string
+  push:
+    branches: [feat/studio]
+    paths: [studio/test-job.json, .github/workflows/render.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(github.event_name == 'push' && '["remotion","manim"]' || format('["{0}"]', inputs.engine)) }}
+    env:
+      ENGINE: ${{ matrix.engine }}
+      VIDEO_ID: ${{ inputs.id || format('essai-{0}', matrix.engine) }}
+      TAG: ${{ github.event_name == 'push' && 'videos-essais' || 'videos' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Les saisies passent par des variables : jamais recopiées dans une commande.
+      - name: Lire la demande
+        env:
+          JOB_JSON: ${{ inputs.job }}
+        run: |
+          [[ "$VIDEO_ID" =~ ^[a-z0-9-]{6,40}$ ]] || { echo "Identifiant invalide"; exit 1; }
+          mkdir -p out
+          if [ -n "$JOB_JSON" ]; then printf '%s' "$JOB_JSON" > out/request.json; else cp studio/test-job.json out/request.json; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les outils
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core libcairo2-dev libpango1.0-dev pkg-config
+          npm ci --no-audit --no-fund
+          pip install -q piper-tts==1.8.0
+          if [ "$ENGINE" = manim ]; then pip install -q manim==0.22.1; fi
+
+      - uses: actions/cache@v4
+        with:
+          path: voices
+          key: voix-fr-siwis-v1
+
+      - name: Préparer la voix off
+        run: |
+          node studio/render/prepare.mjs out/request.json out/job.json
+          if [ ! -s voices/fr_FR-siwis-medium.onnx.json ]; then python -m piper.download_voices fr_FR-siwis-medium --data-dir voices; fi
+          python studio/render/voice.py out/job.json out/audio.wav voices
+
+      - name: Fabriquer les images (Remotion)
+        if: matrix.engine == 'remotion'
+        run: node studio/render/remotion.mjs out/job.json out/silent.mp4
+
+      - name: Fabriquer les images (Manim)
+        if: matrix.engine == 'manim'
+        run: |
+          JOB="$PWD/out/job.json" manim render -qh --disable_caching --progress_bar none --media_dir out/media -o silent.mp4 studio/manim/scene.py Explainer
+          cp "$(find out/media -name silent.mp4 | head -1)" out/silent.mp4
+
+      - name: Assembler le son et l'image
+        run: |
+          FILTER=anull
+          if grep -q '"speech"' out/job.json; then FILTER=loudnorm=I=-15:TP=-1.5:LRA=11; fi
+          ffmpeg -y -loglevel error -i out/silent.mp4 -i out/audio.wav -map 0:v -map 1:a -c:v copy -af "$FILTER" -ar 48000 -c:a aac -b:a 160k -shortest -movflags +faststart "out/video-$VIDEO_ID.mp4"
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of default=noprint_wrappers=1 "out/video-$VIDEO_ID.mp4"
+
+      - name: Mettre la vidéo en téléchargement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title "Vidéos du studio ($TAG)" --notes "Vidéos fabriquées par le studio. Les plus anciennes sont supprimées automatiquement." || gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" "out/video-$VIDEO_ID.mp4" --clobber
+          # on ne garde que les 15 dernières vidéos
+          gh release view "$TAG" --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[15:] | .[].name' | while read -r name; do gh release delete-asset "$TAG" "$name" --yes; done
