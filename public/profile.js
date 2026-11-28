@@ -30,13 +30,13 @@ async function load() {
     $("#username").textContent = "@" + me.user.username;
     $("#badge").textContent = me.user.displayName.slice(0, 2).toUpperCase();
     const s = me.stats;
-    const cards = [["DUELS", s.duels], ["VICTOIRES", s.wins], ["DÉFAITES", s.losses], ["ÉGALITÉS", s.draws], ["% VICTOIRES", s.duels ? Math.round(s.wins / s.duels * 100) + " %" : "—"], ["RECORD 60 s", s.best], ["POMPES TOTALES", s.total]];
+    const cards = [["DUELS", s.duels], ["VICTOIRES", s.wins], ["DÉFAITES", s.losses], ["ÉGALITÉS", s.draws], ["% VICTOIRES", s.duels ? Math.round(s.wins / s.duels * 100) + " %" : "—"], ["RECORD POMPES", s.best], ["RECORD FLEXIONS", s.squatBest], ["VICTOIRES RÉFLEXE", s.reflexWins], ["POMPES TOTALES", s.total], ["FLEXIONS TOTALES", s.squatTotal]];
     for (const [label, value] of cards) {
       const card = document.createElement("article"), name = document.createElement("span"), number = document.createElement("strong");
       name.textContent = label; number.textContent = value; card.append(name, number); $("#stats").append(card);
     }
     const results = { win: "✅ Victoire", loss: "❌ Défaite", draw: "🤝 Égalité" };
-    for (const h of me.history) row("#history", [(h.opponent_type === "ai" ? "🤖 " : "👤 ") + h.opponent_name, h.score + " – " + h.opponent_score, results[h.outcome] + (h.forfeit ? " (abandon)" : ""), new Date(h.created_at.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })]);
+    for (const h of me.history) row("#history", [({ squat: "🦵 ", reflex: "⚡ " }[h.activity] || "💪 ") + (h.opponent_type === "ai" ? "🤖 " : "") + h.opponent_name, h.score + " – " + h.opponent_score, results[h.outcome] + (h.forfeit ? " (abandon)" : ""), new Date(h.created_at.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })]);
     if (!me.history.length) row("#history", ["Aucun duel terminé pour le moment."], 4);
     board.players.forEach((p, i) => row("#ranking", [["🥇", "🥈", "🥉"][i] || i + 1, p.username, p.wins, p.duels, p.total], 0, p.username === board.you ? "me" : ""));
     if (!board.players.length) row("#ranking", ["Aucun duel entre humains terminé."], 5);
@@ -51,5 +51,9 @@ document.querySelectorAll(".tabs button").forEach((button) => button.addEventLis
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b === button));
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + button.dataset.tab; });
 }));
-$("#logout").addEventListener("click", () => { localStorage.removeItem("pushup_token"); location.href = "/"; });
+$("#logout").addEventListener("click", async () => {
+  await window.pushupSocial?.leave();
+  localStorage.removeItem("pushup_token");
+  location.href = "/";
+});
 load();

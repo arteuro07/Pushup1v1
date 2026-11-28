@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.search);
   // Destinations autorisées après connexion : jamais une adresse libre venant du lien
   const tab = ["ranking", "history"].includes(params.get("onglet")) ? "#" + params.get("onglet") : "";
-  const target = { duel: "/#jouer", profil: "/profile.html" + tab }[params.get("retour")] || "/";
+  const target = { duel: "/#jouer", profil: "/profile.html" + tab, amis: "/amis.html" }[params.get("retour")] || "/";
   let mode = params.get("mode") === "connexion" ? "login" : "register";
   let busy = false;
   const touched = new Set();

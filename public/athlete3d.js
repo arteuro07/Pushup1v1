@@ -1,4 +1,4 @@
-// Athlète réaliste (corps MakeHuman, licence CC0) animé en pompe : pieds et mains fixes au sol.
+// Athlète réaliste (corps MakeHuman, licence CC0) animé en pompe (setDepth) ou en flexion de jambes (setSquat).
 let download = null;
 const fetchModel = () => (download ||= fetch("/models/athlete.bin").then((r) => {
   if (!r.ok) throw new Error("Athlète 3D : erreur HTTP " + r.status);
@@ -106,11 +106,44 @@ export async function loadAthlete(THREE, shirtColor) {
     }
     mesh.updateMatrixWorld(true);
   }
+  // Flexion de jambes : pieds fixes, hanches en bas et en arrière, bras tendus devant
+  const X = V(1, 0, 0), aboutX = (angle, at, to = at) => move(new THREE.Matrix4().makeRotationX(angle), at, to);
+  function setSquat(depth) {
+    const d = Math.min(1, Math.max(0, depth)), drop = V(0, -0.42 * d, -0.27 * d);
+    const hips0 = mid(P.hipL, P.hipR), body = aboutX(0.68 * d, hips0, hips0.clone().add(drop));
+    for (const name of ["hips", "spine", "chest"]) set(name, body);
+    const neck = aboutX(-0.3 * d, P.neck.clone().applyMatrix4(body)).multiply(body);
+    set("neck", neck);
+    set("head", aboutX(-0.25 * d, P.headBase.clone().applyMatrix4(neck)).multiply(neck));
+    for (const [s, side] of [["L", 1], ["R", -1]]) {
+      const hip0 = P["hip" + s], knee0 = P["knee" + s], ankle = P["ankle" + s];
+      const thigh = knee0.distanceTo(hip0), shin = ankle.distanceTo(knee0);
+      const hip = hip0.clone().add(drop), reach = ankle.clone().sub(hip), length = Math.min(reach.length(), thigh + shin - 0.001), dir = reach.normalize();
+      const a = (thigh ** 2 - shin ** 2 + length * length) / (2 * length), h = Math.sqrt(Math.max(0, thigh ** 2 - a * a));
+      const pole = V(side * 0.22, 0, 1);
+      pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+      const knee = hip.clone().addScaledVector(dir, a).addScaledVector(pole, h);
+      set("thigh" + s, move(turn(knee0.clone().sub(hip0), X, knee.clone().sub(hip), X), hip0, hip));
+      set("shin" + s, move(turn(ankle.clone().sub(knee0), X, ankle.clone().sub(knee), X), knee0, knee));
+      set("foot" + s, new THREE.Matrix4());
+      const shoulder0 = P["shoulder" + s], elbow0 = P["elbow" + s], wrist0 = P["wrist" + s], back = V(0, 0, -1);
+      const aim = V(side * (0.13 - 0.1 * d), -(1 - d), d * 0.98 + 0.03).normalize(), ref = V(0, -d, d - 1);
+      const shoulder = shoulder0.clone().applyMatrix4(body);
+      const elbow = shoulder.clone().addScaledVector(aim, elbow0.distanceTo(shoulder0));
+      const wrist = elbow.clone().addScaledVector(aim, wrist0.distanceTo(elbow0));
+      set("upperarm" + s, move(turn(elbow0.clone().sub(shoulder0), back, aim, ref), shoulder0, shoulder));
+      const forearm = move(turn(wrist0.clone().sub(elbow0), back, aim, ref), elbow0, elbow);
+      set("forearm" + s, forearm);
+      set("twist" + s, forearm);
+      set("hand" + s, move(turn(P["middle" + s].clone().sub(wrist0), back, aim, ref), wrist0, wrist));
+    }
+    mesh.updateMatrixWorld(true);
+  }
   setDepth(0);
   const group = new THREE.Group();
   group.scale.setScalar(1.3);
   group.add(mesh);
-  return { group, setDepth };
+  return { group, setDepth, setSquat };
 }
 
 export function addLights(THREE, scene) {

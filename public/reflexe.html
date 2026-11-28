@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080d18">
+  <title>PushUp 2.0 — Duel de réflexe</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/duel.css">
+  <link rel="stylesheet" href="/neon.css">
+  <link rel="stylesheet" href="/reflexe.css">
+  <script type="module" src="/arena3d.js"></script>
+  <script src="/reflexe.js" defer></script>
+</head>
+<body class="duel-body">
+  <header class="topbar duel-topbar"><a class="brand" href="/"><span class="brand-mark">P</span><span>PUSHUP<span class="brand-accent">2.0</span></span></a><span class="live-pill"><i></i> DUEL DE RÉFLEXE</span></header>
+  <main class="reflex">
+    <section class="versus-bar">
+      <div class="side you"><b id="you-name">TOI</b><strong id="you-score">0</strong></div>
+      <span class="round-label" id="round-label">5 MANCHES</span>
+      <div class="side foe"><b id="opponent-name">ADVERSAIRE</b><strong id="opponent-score">0</strong></div>
+    </section>
+    <div class="tug" aria-hidden="true"><i id="tug-you"></i></div>
+    <ol class="rounds" id="rounds" aria-label="Manches"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li></ol>
+    <button type="button" class="pad idle" id="pad"><strong id="pad-title">PRÊT ?</strong><span id="pad-text">Touche l’écran seulement quand il devient VERT.</span></button>
+    <p class="reflex-feedback" id="feedback" role="status">Le plus rapide gagne la manche.</p>
+    <button class="button button-primary ready-button" id="ready-button" type="button">JE SUIS PRÊT</button>
+    <p class="reflex-rules">5 manches. Toucher avant le vert = faux départ, la manche est perdue. Tu as 1,5 s pour réagir.</p>
+    <button class="button button-ghost" id="leave-duel" type="button">QUITTER LE DUEL</button>
+  </main>
+</body>
+</html>

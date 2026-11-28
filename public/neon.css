@@ -160,3 +160,26 @@ dialog,.match-dialog{border-radius:20px;border-color:#39d9ff88;box-shadow:0 0 50
 /* Accueil sans compte : bouton d'inscription */
 .avatar.signup-pill{width:auto;height:36px;padding:0 14px;display:grid;place-items:center;border-radius:18px;background:#c8ff38;border-color:#c8ff38;color:#0b1220;font-size:11px;letter-spacing:.8px;text-decoration:none;box-shadow:0 0 18px #c8ff3877}
 @media(max-width:389px){.topbar .status{display:none}}
+
+/* Invitations entre amis */
+.invite-box{width:min(340px,calc(100% - 32px));padding:20px 16px;text-align:center;background:#0b1324f5;color:#f4f7fb;border:2px solid #c8ff38;box-shadow:0 0 50px #c8ff3855}
+.invite-box::backdrop{background:#03060ccc}
+.invite-box[open]{animation:slide-in .35s cubic-bezier(.2,1.5,.4,1)}
+.invite-box [hidden]{display:none!important}
+.invite-box .invite-icon{display:block;font-size:44px;margin-bottom:6px}
+.invite-box h3{margin:8px 0 4px;font-size:24px;overflow-wrap:anywhere}
+.invite-box p{margin:0 0 14px;font-size:14px;line-height:1.5;color:#d5deec}
+.invite-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.invite-actions .button{padding:0 6px}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.choices button{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:76px;justify-content:center;border-radius:14px;border:1px solid #52617c;background:#101d30;color:#f4f7fb;font:700 24px 'Chakra Petch',sans-serif;cursor:pointer}
+.choices button span{font-size:10px;letter-spacing:.5px}
+.choices button[aria-pressed=true]{border-color:#c8ff38;background:#c8ff381f;box-shadow:0 0 16px #c8ff3855;color:#c8ff38}
+.wait-bar{height:8px;border-radius:5px;background:#26354f;overflow:hidden}
+.wait-bar i{display:block;height:100%;background:#c8ff38;transform-origin:left;animation:drain 45s linear forwards}
+.invite-box .link{margin:14px auto 0;display:block;background:none;border:0;color:var(--muted);text-decoration:underline;font:600 12px 'Chakra Petch',sans-serif;cursor:pointer}
+.nav-badge{position:absolute;top:4px;right:50%;margin-right:-22px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;border-radius:9px;background:#ff4d6d;color:#fff;font-size:10px;box-shadow:0 0 10px #ff4d6d}
+@keyframes drain{to{transform:scaleX(0)}}
+/* Choix de l'activité avant un duel */
+.activity-pick{margin:0 0 14px}
+.activity-pick[hidden]{display:none!important}

@@ -1,0 +1,26 @@
+.reflex{width:min(520px,calc(100% - 24px));margin:14px auto 40px;text-align:center}
+.versus-bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin-bottom:10px}
+.side{padding:8px 6px;border-radius:14px;background:#0d1526e0;border:2px solid #c8ff38;box-shadow:0 0 18px #c8ff3844}
+.side.foe{border-color:#39d9ff;box-shadow:0 0 18px #39d9ff44}
+.side b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.side strong{display:block;font-size:46px;line-height:1.1;color:#c8ff38}
+.side.foe strong{color:#39d9ff}
+.side strong.bump{animation:bump .45s cubic-bezier(.2,1.8,.4,1)}
+.round-label{font-size:11px;font-weight:700;letter-spacing:1px;max-width:76px;text-shadow:0 1px 8px #000}
+.rounds{display:flex;justify-content:center;gap:10px;list-style:none;margin:12px 0;padding:0}
+.rounds li{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;border:2px solid #52617c;background:#0b1220cc;font-size:13px;font-weight:700}
+.rounds li.current{border-color:#fff;box-shadow:0 0 14px #fff9}
+.rounds li.you{background:#c8ff38;border-color:#c8ff38;color:#0b1220}
+.rounds li.opponent{background:#39d9ff;border-color:#39d9ff;color:#0b1220}
+.rounds li.none{background:#6b778c;border-color:#6b778c}
+.pad{width:100%;height:clamp(240px,42vh,380px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;border-radius:26px;border:3px solid #39d9ff88;background:#0d1526e6;color:#fff;font-family:'Chakra Petch',sans-serif;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.pad strong{font-size:clamp(40px,13vw,64px);line-height:1.05}
+.pad span{font-size:15px;line-height:1.5;max-width:300px}
+/* Changements instantanés : aucune transition ne doit retarder le signal */
+.pad.wait{background:#8f1530;border-color:#ff4d6d}
+.pad.go{background:#c8ff38;border-color:#fff;color:#0b1220;box-shadow:0 0 70px #c8ff38}
+.pad.done{background:#0f2540f0}
+.reflex-feedback{min-height:48px;margin:12px 0 0;font-size:17px;font-weight:700;line-height:1.4;text-shadow:0 2px 10px #000}
+.reflex .ready-button{min-height:54px;font-size:17px}
+.reflex-rules{font-size:12px;line-height:1.6;color:#c4cede;text-shadow:0 1px 8px #000}
+.reflex [hidden]{display:none!important}

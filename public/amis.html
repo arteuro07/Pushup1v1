@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d18">
+  <title>PushUp 2.0 — Mes amis</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/neon.css">
+  <link rel="stylesheet" href="/amis.css">
+  <script type="module" src="/arena3d.js"></script>
+  <script src="/social.js" defer></script>
+  <script src="/amis.js" defer></script>
+  <script src="/navbar.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">P</span><span>PUSHUP<span class="brand-accent">2.0</span></span></a><a class="back" href="/">← ACCUEIL</a></header>
+  <main class="friends">
+    <span class="kicker">TON ÉQUIPE</span>
+    <h1>MES <em>AMIS</em></h1>
+    <p class="me" id="me"></p>
+
+    <section class="card">
+      <h2>➕ AJOUTER UN AMI</h2>
+      <form id="search-form" class="search" role="search">
+        <input id="search" aria-label="Pseudo du joueur" placeholder="Pseudo de ton ami" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="21" enterkeyhint="search">
+        <button class="button button-primary" type="submit">CHERCHER</button>
+      </form>
+      <p class="hint" id="search-message" role="status"></p>
+      <ul id="results"></ul>
+    </section>
+
+    <p class="hint" id="message" role="status">Chargement…</p>
+
+    <section class="card" id="incoming-card" hidden><h2>📩 DEMANDES REÇUES</h2><ul id="incoming"></ul></section>
+
+    <section class="card" id="friends-card" hidden>
+      <h2>👥 AMIS <small id="online-count"></small></h2>
+      <ul id="friends"></ul>
+      <p class="hint" id="no-friends">Aucun ami pour l’instant. Demande son pseudo à ton pote et cherche-le au-dessus.</p>
+    </section>
+
+    <section class="card" id="outgoing-card" hidden><h2>⏳ DEMANDES ENVOYÉES</h2><ul id="outgoing"></ul></section>
+  </main>
+
+  <dialog class="invite-box" id="invite-dialog">
+    <span class="invite-icon">🎮</span>
+    <span class="kicker">INVITER EN DUEL</span>
+    <h3 id="invite-name"></h3>
+    <p id="invite-status">Choisis l’activité.</p>
+    <div class="choices" id="invite-choices">
+      <button type="button" data-activity="pushup">💪<span>POMPES</span></button>
+      <button type="button" data-activity="squat">🦵<span>FLEXIONS</span></button>
+      <button type="button" data-activity="reflex">⚡<span>RÉFLEXE</span></button>
+    </div>
+    <div class="wait-bar" id="wait-bar" hidden><i></i></div>
+    <button type="button" class="link" id="invite-close">ANNULER</button>
+  </dialog>
+</body>
+</html>

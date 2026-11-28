@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/neon.css">
   <script type="module" src="/arena3d.js"></script>
+  <script src="/social.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/navbar.js" defer></script>
 </head>
@@ -23,7 +24,7 @@
     <section class="hero">
       <div class="eyebrow"><span></span> LE TERRAIN EST À TOI</div>
       <h1>PLUS FORT.<br><em>PLUS HAUT.</em><br>À TOI DE JOUER.</h1>
-      <p class="hero-copy">Défie tes amis en duel de pompes. Chaque répétition compte. Chaque victoire te rapproche du sommet.</p>
+      <p class="hero-copy">Défie tes amis : pompes, flexions ou réflexe. Chaque répétition compte. Chaque victoire te rapproche du sommet.</p>
       <div class="hero-actions">
         <button class="button button-primary" id="start-duel">⚡ LANCER UN DUEL</button>
         <a class="button button-ghost" href="#how">COMMENT JOUER <span>↘</span></a>
@@ -41,7 +42,7 @@
     <section class="section duel-section" id="duel">
       <div class="section-heading"><div><span class="kicker">MODE COMPÉTITION</span><h2>PRÊT POUR LE <em>FACE-À-FACE ?</em></h2></div><span class="section-index">01 — DUEL</span></div>
       <div class="duel-panel">
-        <div class="duel-copy"><span class="live-tag"><i></i> ARÈNE 1 VS 1</span><h3>UN ADVERSAIRE.<br>UN OBJECTIF.</h3><p>Choisis ton défi et montre ce que tu as dans les bras.</p><button class="button button-primary" id="create-duel">CRÉER UN DUEL <span>↗</span></button></div>
+        <div class="duel-copy"><span class="live-tag"><i></i> ARÈNE 1 VS 1</span><h3>UN ADVERSAIRE.<br>UN OBJECTIF.</h3><p>Pompes, flexions ou réflexe : choisis ton défi.</p><button class="button button-primary" id="create-duel">CRÉER UN DUEL <span>↗</span></button></div>
         <div class="versus"><div class="fighter"><div class="fighter-icon">YOU</div><b>TOI</b><small>En attente</small></div><div class="vs">VS</div><div class="fighter"><div class="fighter-icon opponent">?</div><b>ADVERSAIRE</b><small>À trouver</small></div></div>
       </div>
       <p class="notice" id="duel-message" role="status">Recherche humaine pendant 25 secondes, puis proposition d’un adversaire IA.</p>
@@ -51,7 +52,7 @@
       <div class="section-heading"><div><span class="kicker">SIMPLE. INTENSE. ADDICTIF.</span><h2>COMMENT ÇA <em>MARCHE ?</em></h2></div><span class="section-index">02 — RÈGLES</span></div>
       <div class="steps">
         <article><span>01</span><h3>CHOISIS TON DÉFI</h3><p>Envoie le lien du site à ton ami, puis lancez la recherche en même temps.</p></article>
-        <article><span>02</span><h3>FAIS TES POMPES</h3><p>Tu as 60 secondes. La caméra compte tes répétitions.</p></article>
+        <article><span>02</span><h3>RELÈVE LE DÉFI</h3><p>Pompes et flexions : 60 secondes comptées par la caméra. Réflexe : 5 manches au doigt.</p></article>
         <article><span>03</span><h3>PRENDS LA TÊTE</h3><p>Compare les scores et grimpe dans le classement.</p></article>
       </div>
     </section>
@@ -81,6 +82,11 @@
       <span class="opponent-badge" id="opponent-badge">IA</span>
     </div>
     <p class="match-feedback" id="match-feedback" role="status"></p>
+    <div class="choices activity-pick" id="activity-pick" role="group" aria-label="Activité">
+      <button type="button" data-activity="pushup" aria-pressed="true">💪<span>POMPES</span></button>
+      <button type="button" data-activity="squat" aria-pressed="false">🦵<span>FLEXIONS</span></button>
+      <button type="button" data-activity="reflex" aria-pressed="false">⚡<span>RÉFLEXE</span></button>
+    </div>
     <div class="match-actions" id="match-actions">
       <button class="button button-primary" id="find-human" autofocus>⚡ TROUVER UN ADVERSAIRE</button>
       <button class="button button-ghost" id="choose-ai">JOUER CONTRE L’IA</button>

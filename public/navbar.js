@@ -1,14 +1,16 @@
-// Barre de navigation néon (accueil et profil). Absente du duel pour éviter de le quitter par erreur.
+// Barre de navigation néon (accueil, amis et profil). Absente du duel pour éviter de le quitter par erreur.
 (() => {
   const icons = {
     home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h5v-6h3v6h5V10"/>',
     duel: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
     ranking: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v4M8 20h8"/>',
-    history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.5v4.9h4.9M12 7.5V12l3.2 2"/>',
+    friends: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.8 3.2-5.6 6.5-5.6s5.8 1.8 6.5 5.6"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.5M18 14.8c2 .8 3.1 2.6 3.5 5.2"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4.4 3.8-6.5 7.5-6.5s6.7 2.1 7.5 6.5"/>'
   };
-  const items = [["home", "ACCUEIL", "/"], ["ranking", "CLASSEMENT", "/profile.html#ranking"], ["duel", "DUEL", "/#jouer"], ["history", "HISTORIQUE", "/profile.html#history"], ["profile", "PROFIL", "/profile.html"]];
+  const items = [["home", "ACCUEIL", "/"], ["ranking", "CLASSEMENT", "/profile.html#ranking"], ["duel", "DUEL", "/#jouer"], ["friends", "AMIS", "/amis.html"], ["profile", "PROFIL", "/profile.html"]];
   const onProfile = location.pathname.startsWith("/profile");
+  const onFriends = location.pathname.startsWith("/amis");
+  const onHome = !onProfile && !onFriends;
   const nav = document.createElement("nav");
   nav.className = "navbar";
   nav.setAttribute("aria-label", "Navigation principale");
@@ -31,16 +33,17 @@
   }
   const tab = (name) => document.querySelector(`.tabs button[data-tab="${name}"]`);
   // Bouton de la barre -> onglet du profil
-  const tabs = { profile: "stats", history: "history", ranking: "ranking" };
+  const tabs = { profile: "stats", ranking: "ranking" };
   const idOf = (name) => Object.keys(tabs).find((id) => tabs[id] === name);
   const hashOf = (id) => (id === "profile" ? "" : "#" + id);
-  let current = "home";
+  let current = onFriends ? "friends" : "home";
   if (onProfile) {
-    current = ["ranking", "history"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "profile";
-    if (current !== "profile") tab(tabs[current])?.click();
+    const asked = location.hash.slice(1);
+    current = asked === "ranking" ? "ranking" : "profile";
+    if (["ranking", "history"].includes(asked)) tab(asked)?.click();
     for (const button of document.querySelectorAll(".tabs button")) button.addEventListener("click", () => {
-      current = idOf(button.dataset.tab);
-      history.replaceState(null, "", hashOf(current) || location.pathname);
+      current = idOf(button.dataset.tab) || "profile";
+      history.replaceState(null, "", button.dataset.tab === "stats" ? location.pathname : "#" + button.dataset.tab);
       select(current);
     });
   }
@@ -73,8 +76,9 @@
     const id = node.dataset.nav;
     navigator.vibrate?.(12);
     if (onProfile && tabs[id]) { tab(tabs[id])?.click(); return scrollTo({ top: 0, behavior: "smooth" }); }
-    if (!onProfile && id === "duel") return play();
-    if (!onProfile && id === "home") { select("home"); return scrollTo({ top: 0, behavior: "smooth" }); }
+    if (onHome && id === "duel") return play();
+    if (onFriends && id === "friends") return scrollTo({ top: 0, behavior: "smooth" });
+    if (onHome && id === "home") { select("home"); return scrollTo({ top: 0, behavior: "smooth" }); }
     // Le curseur glisse jusqu'au bouton avant de changer de page
     select(id);
     clearTimeout(leaving);
@@ -83,7 +87,7 @@
   // Retour arrière du navigateur : on remet le curseur à sa place
   addEventListener("pageshow", (event) => { if (event.persisted) select(current); });
 
-  if (!onProfile && location.hash === "#jouer") {
+  if (onHome && location.hash === "#jouer") {
     history.replaceState(null, "", location.pathname);
     play();
   }

@@ -1,0 +1,41 @@
+.friends{max-width:560px;padding:20px 0 40px}
+.friends h1{font-size:clamp(38px,11vw,56px);line-height:1;margin:8px 0 6px;letter-spacing:-.5px}
+.friends h1 em{font-style:normal;color:var(--lime)}
+.me{color:#e4e8ef;font-size:14px;text-shadow:0 1px 8px #000;overflow-wrap:anywhere}
+.friends .card{margin-top:14px;padding:14px;background:#0b1324e6;border:1px solid #39d9ff55;border-radius:18px;animation:slide-in .4s both}
+.friends h2{margin:0 0 10px;font-size:14px;letter-spacing:1px}
+.friends h2 small{float:right;color:var(--lime);font-size:12px;letter-spacing:0}
+.friends [hidden]{display:none!important}
+.friends .hint{margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.friends .hint:empty{display:none}
+.friends>.hint{color:#fff;text-shadow:0 1px 8px #000}
+.search{display:flex;gap:8px}
+.search input{flex:1;min-width:0;height:48px;padding:0 12px;background:#101d30;border:1px solid #3b4b64;border-radius:12px;color:#fff;font:500 16px 'Chakra Petch',sans-serif;outline:0}
+.search input:focus{border-color:#39d9ff;box-shadow:0 0 0 3px #39d9ff33}
+.search .button{padding:0 14px}
+.friends ul{list-style:none;margin:0;padding:0}
+.friends li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #26354f}
+.friends li:first-child{border-top:0}
+#results:not(:empty){margin-top:8px}
+.face{position:relative;flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#16233a;border:2px solid #3b4b64;font-weight:700;font-size:14px}
+.dot{position:absolute;right:-2px;bottom:-1px;width:13px;height:13px;border-radius:50%;border:2px solid #0b1324;background:#6b778c}
+.is-online .face{border-color:#c8ff38}
+.is-online .dot{background:#4dff6e;box-shadow:0 0 10px #4dff6e;animation:pulse 1.6s ease-in-out infinite}
+.is-duel .face{border-color:#ffb347}
+.is-duel .dot{background:#ffb347;box-shadow:0 0 10px #ffb347}
+.is-offline .face,.is-offline .who-text{opacity:.55}
+.who-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.who-text b,.who-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who-text b{font-size:14px}
+.who-text small{font-size:11px;color:var(--muted)}
+.is-online small{color:#8dffa0}
+.is-duel small{color:#ffcb80}
+.row-actions{display:flex;gap:6px;flex:none}
+.mini{min-height:40px;min-width:40px;padding:0 10px;border-radius:11px;border:1px solid #52617c;background:#0b1220;color:#f4f7fb;font:700 11px 'Chakra Petch',sans-serif;cursor:pointer}
+.mini.main{background:#c8ff38;border-color:#c8ff38;color:#0b1220}
+.mini.danger{border-color:#ff4d6d;color:#ff8197}
+.mini.quiet{border-color:transparent;color:var(--muted);background:none}
+.mini:disabled{opacity:.35;cursor:default}
+.tag{font-size:11px;color:var(--lime);font-weight:700}
+.back{color:var(--lime);font-size:12px;text-decoration:none}
+@keyframes pulse{50%{transform:scale(1.25)}}
