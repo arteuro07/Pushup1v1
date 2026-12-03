@@ -79,6 +79,70 @@ async function createSession(env, user) {
     .bind(crypto.randomUUID(), user.id, await hash(token), expires).run();
   return json({ ok: true, token, expiresAt: expires, user: { id: user.id, username: user.username, displayName: user.display_name } }, 201);
 }
+function challengePeriods(now = new Date()) {
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dayEnd = new Date(dayStart.getTime() + 86400000);
+  const weekday = (dayStart.getUTCDay() + 6) % 7;
+  const weekStart = new Date(dayStart.getTime() - weekday * 86400000);
+  const weekEnd = new Date(weekStart.getTime() + 7 * 86400000);
+  const sqlTime = (date) => date.toISOString().slice(0, 19).replace("T", " ");
+  return {
+    daily: { key: "D:" + dayStart.toISOString().slice(0, 10), start: sqlTime(dayStart), end: sqlTime(dayEnd), resetAt: dayEnd.toISOString() },
+    weekly: { key: "W:" + weekStart.toISOString().slice(0, 10), start: sqlTime(weekStart), end: sqlTime(weekEnd), resetAt: weekEnd.toISOString() }
+  };
+}
+const CHALLENGE_DEFINITIONS = {
+  daily: [
+    { id: "daily_duels", title: "Premier affrontement", description: "Termine 1 duel contre un joueur humain.", metric: "duels", target: 1, rewardXp: 40, icon: "⚔️" },
+    { id: "daily_wins", title: "À la victoire", description: "Remporte 1 duel contre un joueur humain.", metric: "wins", target: 1, rewardXp: 50, icon: "🏆" },
+    { id: "daily_pushups", title: "Série de pompes", description: "Cumule 20 pompes en duel humain.", metric: "pushups", target: 20, rewardXp: 35, icon: "💪" }
+  ],
+  weekly: [
+    { id: "weekly_duels", title: "Régularité", description: "Termine 5 duels contre des joueurs humains.", metric: "duels", target: 5, rewardXp: 100, icon: "🛡️" },
+    { id: "weekly_wins", title: "Domination", description: "Remporte 3 duels contre des joueurs humains.", metric: "wins", target: 3, rewardXp: 120, icon: "🥇" },
+    { id: "weekly_pushups", title: "Force de la semaine", description: "Cumule 100 pompes en duel humain.", metric: "pushups", target: 100, rewardXp: 100, icon: "🔥" }
+  ]
+};
+async function getChallengeSnapshot(env, userId, now = new Date()) {
+  const periods = challengePeriods(now);
+  const [dailyStats, weeklyStats, claims] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushups FROM duel_results WHERE user_id = ? AND opponent_type = 'human' AND created_at >= ? AND created_at < ?")
+      .bind(userId, periods.daily.start, periods.daily.end).first(),
+    env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushups FROM duel_results WHERE user_id = ? AND opponent_type = 'human' AND created_at >= ? AND created_at < ?")
+      .bind(userId, periods.weekly.start, periods.weekly.end).first(),
+    env.DB.prepare("SELECT challenge_id, period_key FROM challenge_claims WHERE user_id = ? AND period_key IN (?, ?)")
+      .bind(userId, periods.daily.key, periods.weekly.key).all()
+  ]);
+  const claimed = new Set((claims.results || []).map((row) => row.challenge_id + ":" + row.period_key));
+  const build = (type, stats) => CHALLENGE_DEFINITIONS[type].map((definition) => {
+    const progress = Number(stats?.[definition.metric]) || 0;
+    const period = periods[type];
+    const isClaimed = claimed.has(definition.id + ":" + period.key);
+    return { ...definition, progress: Math.min(progress, definition.target), completed: progress >= definition.target, claimed: isClaimed, canClaim: progress >= definition.target && !isClaimed, periodKey: period.key, resetAt: period.resetAt };
+  });
+  return { daily: build("daily", dailyStats), weekly: build("weekly", weeklyStats), resetsAt: { daily: periods.daily.resetAt, weekly: periods.weekly.resetAt } };
+}
+async function handleChallenges(request, env, pathname) {
+  const user = await authenticatedUser(request, env);
+  if (!user) return fail("Connexion requise.", 401);
+  if (pathname === "/api/me/challenges" && request.method === "GET") {
+    return json({ ok: true, ...(await getChallengeSnapshot(env, user.id)) });
+  }
+  if (pathname === "/api/me/challenges/claim" && request.method === "POST") {
+    const body = await readBody(request);
+    if (!body || typeof body.id !== "string" || typeof body.periodKey !== "string") return fail("Défi invalide.");
+    const snapshot = await getChallengeSnapshot(env, user.id);
+    const challenge = [...snapshot.daily, ...snapshot.weekly].find((item) => item.id === body.id && item.periodKey === body.periodKey);
+    if (!challenge) return fail("Ce défi n'est plus actif.", 409);
+    if (!challenge.completed) return fail("Défi pas encore terminé.", 409);
+    if (challenge.claimed) return fail("Récompense déjà récupérée.", 409);
+    const result = await env.DB.prepare("INSERT OR IGNORE INTO challenge_claims (user_id, challenge_id, period_key, xp) VALUES (?, ?, ?, ?)")
+      .bind(user.id, challenge.id, challenge.periodKey, challenge.rewardXp).run();
+    if (!result.meta?.changes) return fail("Récompense déjà récupérée.", 409);
+    return json({ ok: true, rewardXp: challenge.rewardXp, challenges: await getChallengeSnapshot(env, user.id) });
+  }
+  return fail("Route inconnue.", 404);
+}
 async function handleProfile(request, env, pathname) {
   const user = await authenticatedUser(request, env);
   if (!user) return fail("Connexion requise.", 401);
@@ -103,7 +167,8 @@ async function handleProfile(request, env, pathname) {
       if (result.outcome !== "win") break;
       currentWinStreak++;
     }
-    const xp = Number(competitiveStats?.xp) || 0;
+    const claimedChallengeXp = await env.DB.prepare("SELECT COALESCE(SUM(xp), 0) AS xp FROM challenge_claims WHERE user_id = ?").bind(user.id).first();
+    const xp = (Number(competitiveStats?.xp) || 0) + (Number(claimedChallengeXp?.xp) || 0);
     const achievements = [
       { id: "first_duel", title: "Premier combat", description: "Terminer ton premier duel humain.", icon: "⚔️", progress: Math.min(humanDuels, 1), target: 1 },
       { id: "first_win", title: "Première victoire", description: "Remporter ton premier duel humain.", icon: "🏆", progress: Math.min(humanWins, 1), target: 1 },
@@ -620,6 +685,10 @@ export default {
     }
     if (url.pathname === "/api/me/stats" || url.pathname === "/api/leaderboard" || url.pathname === "/api/results/ai") {
       return handleProfile(request, env, url.pathname);
+    }
+    if (url.pathname === "/api/me/challenges" || url.pathname === "/api/me/challenges/claim") {
+      if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
+      return handleChallenges(request, env, url.pathname);
     }
     if (url.pathname.startsWith("/api/matchmaking/") || url.pathname.startsWith("/api/duel/")) {
       if (request.method !== "GET" && request.method !== "POST") return fail("Méthode non autorisée.", 405);
