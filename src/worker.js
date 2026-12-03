@@ -85,7 +85,42 @@ async function handleProfile(request, env, pathname) {
   if (pathname === "/api/me/stats" && request.method === "GET") {
     const stats = await env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(outcome = 'loss'), 0) AS losses, COALESCE(SUM(outcome = 'draw'), 0) AS draws, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score END), 0) AS total, COALESCE(MAX(CASE WHEN activity = 'pushup' THEN score END), 0) AS best, COALESCE(SUM(CASE WHEN activity = 'squat' THEN score END), 0) AS squatTotal, COALESCE(MAX(CASE WHEN activity = 'squat' THEN score END), 0) AS squatBest, COALESCE(SUM(activity = 'reflex' AND outcome = 'win'), 0) AS reflexWins FROM duel_results WHERE user_id = ?").bind(user.id).first();
     const history = await env.DB.prepare("SELECT activity, opponent_name, opponent_type, score, opponent_score, outcome, forfeit, created_at FROM duel_results WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").bind(user.id).all();
-    return json({ ok: true, user: { username: user.username, displayName: user.display_name }, stats, history: history.results });
+
+    // Progression compétitive calculée exclusivement à partir des duels humains enregistrés côté serveur.
+    // Les résultats contre l'IA ne donnent pas d'XP afin de limiter le farming via le client.
+    const competitiveRows = await env.DB.prepare(
+      "SELECT activity, score, outcome FROM duel_results WHERE user_id = ? AND opponent_type = 'human' ORDER BY created_at DESC"
+    ).bind(user.id).all();
+    const competitive = competitiveRows.results || [];
+    const humanDuels = competitive.length;
+    const humanWins = competitive.filter((r) => r.outcome === "win").length;
+    const pushupTotal = competitive.reduce((sum, r) => sum + (r.activity === "pushup" ? Number(r.score) || 0 : 0), 0);
+    const activities = new Set(competitive.map((r) => r.activity));
+    let currentWinStreak = 0;
+    for (const result of competitive) {
+      if (result.outcome !== "win") break;
+      currentWinStreak++;
+    }
+    const xp = competitive.reduce((sum, r) => sum + (r.outcome === "win" ? 50 : r.outcome === "draw" ? 25 : 10), 0);
+    const achievements = [
+      { id: "first_duel", title: "Premier combat", description: "Terminer ton premier duel humain.", icon: "⚔️", progress: Math.min(humanDuels, 1), target: 1 },
+      { id: "first_win", title: "Première victoire", description: "Remporter ton premier duel humain.", icon: "🏆", progress: Math.min(humanWins, 1), target: 1 },
+      { id: "five_wins", title: "Gagnant confirmé", description: "Remporter 5 duels humains.", icon: "🥇", progress: Math.min(humanWins, 5), target: 5 },
+      { id: "ten_duels", title: "Combattant régulier", description: "Terminer 10 duels humains.", icon: "🛡️", progress: Math.min(humanDuels, 10), target: 10 },
+      { id: "win_streak_3", title: "En série", description: "Gagner 3 duels humains à la suite.", icon: "🔥", progress: Math.min(currentWinStreak, 3), target: 3 },
+      { id: "pushup_100", title: "Force brute", description: "Cumuler 100 pompes en duel humain.", icon: "💪", progress: Math.min(pushupTotal, 100), target: 100 },
+      { id: "triple_threat", title: "Athlète complet", description: "Jouer aux 3 activités contre des humains.", icon: "🎯", progress: activities.size, target: 3 }
+    ].map((item) => ({ ...item, unlocked: item.progress >= item.target }));
+    const progression = {
+      xp,
+      level: Math.floor(xp / 100) + 1,
+      levelProgress: xp % 100,
+      xpToNextLevel: 100 - (xp % 100),
+      humanDuels,
+      currentWinStreak,
+      achievements
+    };
+    return json({ ok: true, user: { username: user.username, displayName: user.display_name }, stats, history: history.results, progression });
   }
   if (pathname === "/api/leaderboard" && request.method === "GET") {
     // Seuls les duels contre des humains comptent.
