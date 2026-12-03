@@ -5,3 +5,25 @@
 .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:10px 5px;border-bottom:1px solid var(--line);text-align:left}th{font-size:10px;color:var(--muted)}tr.me{background:#c8ff3822}
 .hint{font-size:11px;color:var(--muted)}.logout{margin-top:24px;background:none;border:0;color:var(--muted);text-decoration:underline;font-size:11px}
 .profile [hidden]{display:none!important}
+
+.tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.progress-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.progress-top{display:flex;align-items:end;justify-content:space-between;gap:12px}
+.progress-kicker{display:block;color:var(--muted);font-size:10px;letter-spacing:1px;font-weight:800}
+.progress-top strong{display:block;font:900 25px 'Chakra Petch',sans-serif;color:var(--lime)}
+.progress-top>strong{font-size:18px}
+.progress-track,.achievement-track{height:7px;border-radius:99px;background:#ffffff16;overflow:hidden}
+.progress-track{margin-top:12px}
+.progress-track span,.achievement-track span{display:block;height:100%;border-radius:99px;background:var(--lime);transition:width .25s ease}
+.achievement-grid{display:grid;grid-template-columns:1fr;gap:9px}
+.achievement{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;opacity:.72}
+.achievement.unlocked{opacity:1;border-color:#c8ff3866}
+.achievement-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:11px;background:#ffffff0c;font-size:22px}
+.achievement.unlocked .achievement-icon{background:#c8ff3820}
+.achievement-body{min-width:0;flex:1}
+.achievement-body>strong{font:800 14px 'Chakra Petch',sans-serif}
+.achievement-body p{margin:3px 0 8px;color:var(--muted);font-size:11px}
+.achievement-footer{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.5px}
+.achievement.unlocked .achievement-footer span:first-child{color:var(--lime)}
+.achievement-track{height:4px}
+@media(min-width:520px){.achievement-grid{grid-template-columns:1fr 1fr}}
