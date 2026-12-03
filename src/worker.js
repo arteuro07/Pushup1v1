@@ -86,22 +86,24 @@ async function handleProfile(request, env, pathname) {
     const stats = await env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(outcome = 'loss'), 0) AS losses, COALESCE(SUM(outcome = 'draw'), 0) AS draws, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score END), 0) AS total, COALESCE(MAX(CASE WHEN activity = 'pushup' THEN score END), 0) AS best, COALESCE(SUM(CASE WHEN activity = 'squat' THEN score END), 0) AS squatTotal, COALESCE(MAX(CASE WHEN activity = 'squat' THEN score END), 0) AS squatBest, COALESCE(SUM(activity = 'reflex' AND outcome = 'win'), 0) AS reflexWins FROM duel_results WHERE user_id = ?").bind(user.id).first();
     const history = await env.DB.prepare("SELECT activity, opponent_name, opponent_type, score, opponent_score, outcome, forfeit, created_at FROM duel_results WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").bind(user.id).all();
 
-    // Progression compétitive calculée exclusivement à partir des duels humains enregistrés côté serveur.
-    // Les résultats contre l'IA ne donnent pas d'XP afin de limiter le farming via le client.
-    const competitiveRows = await env.DB.prepare(
-      "SELECT activity, score, outcome FROM duel_results WHERE user_id = ? AND opponent_type = 'human' ORDER BY created_at DESC"
+    // Progression agrégée en SQL pour éviter de charger tout l'historique d'un joueur.
+    // Les duels contre l'IA ne donnent pas d'XP compétitive.
+    const competitiveStats = await env.DB.prepare(
+      "SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN outcome = 'win' THEN 50 WHEN outcome = 'draw' THEN 25 ELSE 10 END), 0) AS xp, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushup_total, MAX(activity = 'pushup') AS has_pushup, MAX(activity = 'squat') AS has_squat, MAX(activity = 'reflex') AS has_reflex FROM duel_results WHERE user_id = ? AND opponent_type = 'human'"
+    ).bind(user.id).first();
+    const humanDuels = Number(competitiveStats?.duels) || 0;
+    const humanWins = Number(competitiveStats?.wins) || 0;
+    const pushupTotal = Number(competitiveStats?.pushup_total) || 0;
+    const activitiesCount = [competitiveStats?.has_pushup, competitiveStats?.has_squat, competitiveStats?.has_reflex].filter(Boolean).length;
+    const recentCompetitive = await env.DB.prepare(
+      "SELECT outcome FROM duel_results WHERE user_id = ? AND opponent_type = 'human' ORDER BY created_at DESC, match_id DESC LIMIT 3"
     ).bind(user.id).all();
-    const competitive = competitiveRows.results || [];
-    const humanDuels = competitive.length;
-    const humanWins = competitive.filter((r) => r.outcome === "win").length;
-    const pushupTotal = competitive.reduce((sum, r) => sum + (r.activity === "pushup" ? Number(r.score) || 0 : 0), 0);
-    const activities = new Set(competitive.map((r) => r.activity));
     let currentWinStreak = 0;
-    for (const result of competitive) {
+    for (const result of recentCompetitive.results || []) {
       if (result.outcome !== "win") break;
       currentWinStreak++;
     }
-    const xp = competitive.reduce((sum, r) => sum + (r.outcome === "win" ? 50 : r.outcome === "draw" ? 25 : 10), 0);
+    const xp = Number(competitiveStats?.xp) || 0;
     const achievements = [
       { id: "first_duel", title: "Premier combat", description: "Terminer ton premier duel humain.", icon: "⚔️", progress: Math.min(humanDuels, 1), target: 1 },
       { id: "first_win", title: "Première victoire", description: "Remporter ton premier duel humain.", icon: "🏆", progress: Math.min(humanWins, 1), target: 1 },
@@ -109,7 +111,7 @@ async function handleProfile(request, env, pathname) {
       { id: "ten_duels", title: "Combattant régulier", description: "Terminer 10 duels humains.", icon: "🛡️", progress: Math.min(humanDuels, 10), target: 10 },
       { id: "win_streak_3", title: "En série", description: "Gagner 3 duels humains à la suite.", icon: "🔥", progress: Math.min(currentWinStreak, 3), target: 3 },
       { id: "pushup_100", title: "Force brute", description: "Cumuler 100 pompes en duel humain.", icon: "💪", progress: Math.min(pushupTotal, 100), target: 100 },
-      { id: "triple_threat", title: "Athlète complet", description: "Jouer aux 3 activités contre des humains.", icon: "🎯", progress: activities.size, target: 3 }
+      { id: "triple_threat", title: "Athlète complet", description: "Jouer aux 3 activités contre des humains.", icon: "🎯", progress: activitiesCount, target: 3 }
     ].map((item) => ({ ...item, unlocked: item.progress >= item.target }));
     const progression = {
       xp,
