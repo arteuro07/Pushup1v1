@@ -93,22 +93,22 @@ function challengePeriods(now = new Date()) {
 }
 const CHALLENGE_DEFINITIONS = {
   daily: [
-    { id: "daily_duels", title: "Premier affrontement", description: "Termine 1 duel contre un joueur humain.", metric: "duels", target: 1, rewardXp: 40, icon: "⚔️" },
-    { id: "daily_wins", title: "À la victoire", description: "Remporte 1 duel contre un joueur humain.", metric: "wins", target: 1, rewardXp: 50, icon: "🏆" },
-    { id: "daily_pushups", title: "Série de pompes", description: "Cumule 20 pompes en duel humain.", metric: "pushups", target: 20, rewardXp: 35, icon: "💪" }
+    { id: "daily_duels", title: "Premier affrontement", description: "Termine 1 duel, contre un humain ou une IA.", metric: "duels", target: 1, rewardXp: 40, icon: "⚔️" },
+    { id: "daily_wins", title: "À la victoire", description: "Remporte 1 duel, contre un humain ou une IA.", metric: "wins", target: 1, rewardXp: 50, icon: "🏆" },
+    { id: "daily_pushups", title: "Série de pompes", description: "Cumule 20 pompes en duel, contre un humain ou une IA.", metric: "pushups", target: 20, rewardXp: 35, icon: "💪" }
   ],
   weekly: [
-    { id: "weekly_duels", title: "Régularité", description: "Termine 5 duels contre des joueurs humains.", metric: "duels", target: 5, rewardXp: 100, icon: "🛡️" },
-    { id: "weekly_wins", title: "Domination", description: "Remporte 3 duels contre des joueurs humains.", metric: "wins", target: 3, rewardXp: 120, icon: "🥇" },
-    { id: "weekly_pushups", title: "Force de la semaine", description: "Cumule 100 pompes en duel humain.", metric: "pushups", target: 100, rewardXp: 100, icon: "🔥" }
+    { id: "weekly_duels", title: "Régularité", description: "Termine 5 duels, contre des humains ou des IA.", metric: "duels", target: 5, rewardXp: 100, icon: "🛡️" },
+    { id: "weekly_wins", title: "Domination", description: "Remporte 3 duels, contre des humains ou des IA.", metric: "wins", target: 3, rewardXp: 120, icon: "🥇" },
+    { id: "weekly_pushups", title: "Force de la semaine", description: "Cumule 100 pompes en duel, contre des humains ou des IA.", metric: "pushups", target: 100, rewardXp: 100, icon: "🔥" }
   ]
 };
 async function getChallengeSnapshot(env, userId, now = new Date()) {
   const periods = challengePeriods(now);
   const [dailyStats, weeklyStats, claims] = await Promise.all([
-    env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushups FROM duel_results WHERE user_id = ? AND opponent_type = 'human' AND created_at >= ? AND created_at < ?")
+    env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushups FROM duel_results WHERE user_id = ? AND created_at >= ? AND created_at < ?")
       .bind(userId, periods.daily.start, periods.daily.end).first(),
-    env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushups FROM duel_results WHERE user_id = ? AND opponent_type = 'human' AND created_at >= ? AND created_at < ?")
+    env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score ELSE 0 END), 0) AS pushups FROM duel_results WHERE user_id = ? AND created_at >= ? AND created_at < ?")
       .bind(userId, periods.weekly.start, periods.weekly.end).first(),
     env.DB.prepare("SELECT challenge_id, period_key FROM challenge_claims WHERE user_id = ? AND period_key IN (?, ?)")
       .bind(userId, periods.daily.key, periods.weekly.key).all()
@@ -143,9 +143,38 @@ async function handleChallenges(request, env, pathname) {
   }
   return fail("Route inconnue.", 404);
 }
+async function chooseAiOpponent(env, userId, activity) {
+  const [career, recent] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS duels FROM duel_results WHERE user_id = ?").bind(userId).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins FROM (SELECT outcome FROM duel_results WHERE user_id = ? ORDER BY created_at DESC, match_id DESC LIMIT 10)"
+    ).bind(userId).first()
+  ]);
+  const duels = Number(career?.duels) || 0;
+  const recentDuels = Number(recent?.duels) || 0;
+  const recentWins = Number(recent?.wins) || 0;
+  const winRate = recentDuels ? recentWins / recentDuels : 0;
+  let level = "DÉBUTANT";
+  if (duels >= 3 && recentWins >= 2) level = "INTERMÉDIAIRE";
+  if (duels >= 8 && winRate >= 0.6) level = "DIFFICILE";
+  if (duels >= 15 && winRate >= 0.75) level = "EXPERT";
+  const profiles = {
+    "DÉBUTANT": { detail: "Rythme accessible", reps: 8, squats: 15, ms: 520, names: ["NOVA-742", "PULSE-018", "ECHO-306"] },
+    "INTERMÉDIAIRE": { detail: "Rythme équilibré", reps: 15, squats: 24, ms: 430, names: ["IRON-WOLF", "VORTEX-21", "BLAZE-604"] },
+    "DIFFICILE": { detail: "Rythme intense", reps: 25, squats: 33, ms: 350, names: ["TITAN-X9", "FURY-808", "RAVEN-77"] },
+    "EXPERT": { detail: "Défi d'élite", reps: 35, squats: 42, ms: 290, names: ["SHADOW-51", "APEX-900", "ZERO-13"] }
+  };
+  const profile = profiles[level];
+  const name = profile.names[Math.floor(Math.random() * profile.names.length)];
+  return { name, level, detail: profile.detail, reps: profile.reps, squats: profile.squats, ms: profile.ms, activity: activityOf(activity), playerDuels: duels, winRate: Math.round(winRate * 100) };
+}
 async function handleProfile(request, env, pathname) {
   const user = await authenticatedUser(request, env);
   if (!user) return fail("Connexion requise.", 401);
+  if (pathname === "/api/ai/opponent" && request.method === "GET") {
+    const activity = activityOf(new URL(request.url).searchParams.get("activity"));
+    return json({ ok: true, opponent: await chooseAiOpponent(env, user.id, activity) });
+  }
   if (pathname === "/api/me/stats" && request.method === "GET") {
     const stats = await env.DB.prepare("SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(SUM(outcome = 'loss'), 0) AS losses, COALESCE(SUM(outcome = 'draw'), 0) AS draws, COALESCE(SUM(CASE WHEN activity = 'pushup' THEN score END), 0) AS total, COALESCE(MAX(CASE WHEN activity = 'pushup' THEN score END), 0) AS best, COALESCE(SUM(CASE WHEN activity = 'squat' THEN score END), 0) AS squatTotal, COALESCE(MAX(CASE WHEN activity = 'squat' THEN score END), 0) AS squatBest, COALESCE(SUM(activity = 'reflex' AND outcome = 'win'), 0) AS reflexWins FROM duel_results WHERE user_id = ?").bind(user.id).first();
     const history = await env.DB.prepare("SELECT activity, opponent_name, opponent_type, score, opponent_score, outcome, forfeit, created_at FROM duel_results WHERE user_id = ? ORDER BY created_at DESC LIMIT 20").bind(user.id).all();
@@ -683,7 +712,7 @@ export default {
       headers.set("X-PushUp-User", user.id);
       return stub.fetch(new Request(request, { headers }));
     }
-    if (url.pathname === "/api/me/stats" || url.pathname === "/api/leaderboard" || url.pathname === "/api/results/ai") {
+    if (url.pathname === "/api/me/stats" || url.pathname === "/api/leaderboard" || url.pathname === "/api/results/ai" || url.pathname === "/api/ai/opponent") {
       return handleProfile(request, env, url.pathname);
     }
     if (url.pathname === "/api/me/challenges" || url.pathname === "/api/me/challenges/claim") {

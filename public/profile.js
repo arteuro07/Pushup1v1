@@ -123,7 +123,7 @@ function renderProgression(data = {}) {
   $("#progress-level").textContent = "Niveau " + level;
   $("#progress-xp").textContent = xp.toLocaleString("fr-FR") + " XP";
   $("#progress-bar").style.width = progress + "%";
-  $("#progress-caption").textContent = progress + " / 100 XP vers le niveau " + (level + 1) + " · XP gagnée uniquement en duel humain.";
+  $("#progress-caption").textContent = progress + " / 100 XP vers le niveau " + (level + 1) + " · XP des duels humains et des récompenses de défis.";
   const list = $("#achievements");
   list.replaceChildren();
   const achievements = Array.isArray(progression.achievements) ? progression.achievements : [];
