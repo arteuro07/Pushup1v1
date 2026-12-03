@@ -18,14 +18,6 @@ if (!localStorage.getItem("pushup_camera_permission_checked") && navigator.media
     .catch((error) => console.info("Autorisation caméra non accordée à la première visite :", error.name));
 }
 
-// reps : objectif de l'IA en 60 s ; ms : temps de réaction moyen au duel de réflexe
-const aiOpponents = [
-  { name: "NOVA-742", level: "DÉBUTANT", detail: "Rythme accessible", reps: 8, squats: 15, ms: 520 },
-  { name: "IRON-WOLF", level: "INTERMÉDIAIRE", detail: "Rythme équilibré", reps: 15, squats: 24, ms: 430 },
-  { name: "TITAN-X9", level: "DIFFICILE", detail: "Rythme intense", reps: 25, squats: 33, ms: 350 },
-  { name: "SHADOW-51", level: "EXPERT", detail: "Défi avancé", reps: 35, squats: 42, ms: 290 }
-];
-
 const { duelUrl, ACTIVITIES } = window.pushupSocial;
 let activity = "pushup";
 try { activity = ACTIVITIES[localStorage.getItem("pushup_activity")] ? localStorage.getItem("pushup_activity") : "pushup"; } catch {}
@@ -103,10 +95,13 @@ $("#start-duel")?.addEventListener("click", openMatch);
 $("#create-duel")?.addEventListener("click", openMatch);
 $("#close-match")?.addEventListener("click", () => { stopTimers(); dialog.close(); });
 
-function showAiOpponent() {
+async function showAiOpponent() {
   stopTimers();
-  const ai = aiOpponents[Math.floor(Math.random() * aiOpponents.length)];
-  selectedOpponent = { ...ai, type: "IA" };
+  $("#match-feedback").textContent = "Analyse de ton niveau pour choisir l'adversaire IA…";
+  try {
+    const response = await api("/api/ai/opponent?activity=" + encodeURIComponent(activity));
+    const ai = response.opponent;
+    selectedOpponent = { ...ai, type: "IA" };
   $("#activity-pick").hidden = true;
   $("#match-status").textContent = "ADVERSAIRE TROUVÉ";
   $("#match-title").innerHTML = "TON PROCHAIN <em>DUEL</em>";
@@ -120,7 +115,10 @@ function showAiOpponent() {
   $("#opponent-badge").textContent = "IA";
   $("#match-actions").hidden = true;
   $("#accept-actions").hidden = false;
-  $("#match-feedback").textContent = "Adversaire IA sélectionné. Il ne s'agit pas d'un joueur humain.";
+  $("#match-feedback").textContent = "Difficulté attribuée automatiquement selon tes performances : " + ai.level + ".";
+  } catch (error) {
+    $("#match-feedback").textContent = "Impossible de déterminer ton adversaire IA : " + error.message;
+  }
 }
 function showHumanOpponent(data) {
   stopTimers();
