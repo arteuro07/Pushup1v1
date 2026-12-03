@@ -18,6 +18,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install dependencies
+        run: npm install
       - name: Check JavaScript syntax
         run: |
           find src public -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Validate D1 migrations locally
+        run: npx wrangler d1 migrations apply pushup2-db --local
