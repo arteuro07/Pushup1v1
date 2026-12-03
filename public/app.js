@@ -105,7 +105,7 @@ async function showAiOpponent() {
   $("#activity-pick").hidden = true;
   $("#match-status").textContent = "ADVERSAIRE TROUVÉ";
   $("#match-title").innerHTML = "TON PROCHAIN <em>DUEL</em>";
-  $("#match-intro").textContent = "Vérifie le profil et la difficulté de ton adversaire avant de confirmer.";
+  $("#match-intro").textContent = "PushUp a choisi automatiquement ce niveau selon tes performances. Confirme pour lancer le duel.";
   $("#search-arena").hidden = true;
   $("#opponent-card").hidden = false;
   $("#opponent-avatar").textContent = "IA";
