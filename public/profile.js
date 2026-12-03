@@ -22,6 +22,48 @@ function goToSignup() {
   const tab = location.hash.slice(1);
   location.replace("/inscription.html?retour=profil" + (tab ? "&onglet=" + encodeURIComponent(tab) : ""));
 }
+function renderProgression(data = {}) {
+  const progression = data || {};
+  const level = Number(progression.level) || 1;
+  const xp = Number(progression.xp) || 0;
+  const progress = Math.max(0, Math.min(100, Number(progression.levelProgress) || 0));
+  $("#progress-level").textContent = "Niveau " + level;
+  $("#progress-xp").textContent = xp.toLocaleString("fr-FR") + " XP";
+  $("#progress-bar").style.width = progress + "%";
+  $("#progress-caption").textContent = progress + " / 100 XP vers le niveau " + (level + 1) + " · XP gagnée uniquement en duel humain.";
+  const list = $("#achievements");
+  list.replaceChildren();
+  const achievements = Array.isArray(progression.achievements) ? progression.achievements : [];
+  for (const item of achievements) {
+    const card = document.createElement("article");
+    card.className = "achievement" + (item.unlocked ? " unlocked" : "");
+    const icon = document.createElement("span");
+    icon.className = "achievement-icon";
+    icon.textContent = item.icon || "★";
+    const body = document.createElement("div");
+    body.className = "achievement-body";
+    const title = document.createElement("strong");
+    title.textContent = item.title || "Succès";
+    const description = document.createElement("p");
+    description.textContent = item.description || "";
+    const footer = document.createElement("div");
+    footer.className = "achievement-footer";
+    const status = document.createElement("span");
+    status.textContent = item.unlocked ? "DÉBLOQUÉ" : "EN COURS";
+    const count = document.createElement("span");
+    count.textContent = Math.min(Number(item.progress) || 0, Number(item.target) || 1) + " / " + (Number(item.target) || 1);
+    const track = document.createElement("div");
+    track.className = "achievement-track";
+    const fill = document.createElement("span");
+    fill.style.width = Math.max(0, Math.min(100, (Number(item.progress) || 0) / Math.max(1, Number(item.target) || 1) * 100)) + "%";
+    track.append(fill);
+    footer.append(status, count);
+    body.append(title, description, footer, track);
+    card.append(icon, body);
+    list.append(card);
+  }
+}
+
 async function load() {
   if (!token) return goToSignup();
   try {
@@ -30,6 +72,7 @@ async function load() {
     $("#username").textContent = "@" + me.user.username;
     $("#badge").textContent = me.user.displayName.slice(0, 2).toUpperCase();
     const s = me.stats;
+    renderProgression(me.progression);
     const cards = [["DUELS", s.duels], ["VICTOIRES", s.wins], ["DÉFAITES", s.losses], ["ÉGALITÉS", s.draws], ["% VICTOIRES", s.duels ? Math.round(s.wins / s.duels * 100) + " %" : "—"], ["RECORD POMPES", s.best], ["RECORD FLEXIONS", s.squatBest], ["VICTOIRES RÉFLEXE", s.reflexWins], ["POMPES TOTALES", s.total], ["FLEXIONS TOTALES", s.squatTotal]];
     for (const [label, value] of cards) {
       const card = document.createElement("article"), name = document.createElement("span"), number = document.createElement("strong");
