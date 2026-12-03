@@ -5,9 +5,10 @@
 <p id="profile-message" role="status">Chargement…</p>
 <div id="profile-content" hidden>
 <section class="who"><div class="who-badge" id="badge"></div><div><h1 id="display-name"></h1><p id="username"></p></div></section>
-<nav class="tabs" role="tablist"><button data-tab="stats" class="active">STATS</button><button data-tab="history">HISTORIQUE</button><button data-tab="ranking">CLASSEMENT</button></nav>
+<nav class="tabs" role="tablist"><button data-tab="stats" class="active">STATS</button><button data-tab="history">HISTORIQUE</button><button data-tab="ranking">CLASSEMENT</button><button data-tab="achievements">SUCCÈS</button></nav>
 <section id="tab-stats" class="tab"><div class="grid" id="stats"></div></section>
 <section id="tab-history" class="tab" hidden><div class="table-wrap"><table><thead><tr><th>Adversaire</th><th>Score</th><th>Résultat</th><th>Date</th></tr></thead><tbody id="history"></tbody></table></div></section>
 <section id="tab-ranking" class="tab" hidden><p class="hint">Seuls les duels contre des humains comptent. Tri : victoires, puis total de pompes.</p><div class="table-wrap"><table><thead><tr><th>#</th><th>Joueur</th><th>Victoires</th><th>Duels</th><th>Pompes</th></tr></thead><tbody id="ranking"></tbody></table></div></section>
+<section id="tab-achievements" class="tab" hidden><div class="progress-card"><div class="progress-top"><div><span class="progress-kicker">NIVEAU COMPÉTITIF</span><strong id="progress-level">Niveau 1</strong></div><strong id="progress-xp">0 XP</strong></div><div class="progress-track"><span id="progress-bar"></span></div><p id="progress-caption" class="hint">Les duels humains te font gagner de l’XP.</p></div><div id="achievements" class="achievement-grid"></div></section>
 <button class="logout" id="logout">SE DÉCONNECTER</button>
 </div></main></body></html>
