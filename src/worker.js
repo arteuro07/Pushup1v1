@@ -144,17 +144,20 @@ async function handleChallenges(request, env, pathname) {
   return fail("Route inconnue.", 404);
 }
 async function chooseAiOpponent(env, userId, activity) {
-  const stats = await env.DB.prepare(
-    "SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins, COALESCE(AVG(score), 0) AS average_score FROM duel_results WHERE user_id = ?"
-  ).bind(userId).first();
-  const duels = Number(stats?.duels) || 0;
-  const wins = Number(stats?.wins) || 0;
-  const averageScore = Number(stats?.average_score) || 0;
-  const winRate = duels ? wins / duels : 0;
+  const [career, recent] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS duels FROM duel_results WHERE user_id = ?").bind(userId).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS duels, COALESCE(SUM(outcome = 'win'), 0) AS wins FROM (SELECT outcome FROM duel_results WHERE user_id = ? ORDER BY created_at DESC, match_id DESC LIMIT 10)"
+    ).bind(userId).first()
+  ]);
+  const duels = Number(career?.duels) || 0;
+  const recentDuels = Number(recent?.duels) || 0;
+  const recentWins = Number(recent?.wins) || 0;
+  const winRate = recentDuels ? recentWins / recentDuels : 0;
   let level = "DÉBUTANT";
-  if (duels >= 3 && (wins >= 2 || averageScore >= 10)) level = "INTERMÉDIAIRE";
-  if (duels >= 8 && winRate >= 0.6 && averageScore >= 15) level = "DIFFICILE";
-  if (duels >= 15 && winRate >= 0.7 && averageScore >= 20) level = "EXPERT";
+  if (duels >= 3 && recentWins >= 2) level = "INTERMÉDIAIRE";
+  if (duels >= 8 && winRate >= 0.6) level = "DIFFICILE";
+  if (duels >= 15 && winRate >= 0.75) level = "EXPERT";
   const profiles = {
     "DÉBUTANT": { detail: "Rythme accessible", reps: 8, squats: 15, ms: 520, names: ["NOVA-742", "PULSE-018", "ECHO-306"] },
     "INTERMÉDIAIRE": { detail: "Rythme équilibré", reps: 15, squats: 24, ms: 430, names: ["IRON-WOLF", "VORTEX-21", "BLAZE-604"] },
