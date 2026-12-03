@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const token = localStorage.getItem("pushup_token") || "";
-async function api(path) {
-  const response = await fetch(path, { headers: { Authorization: "Bearer " + token } });
+async function api(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { Authorization: "Bearer " + token, ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.error || "Erreur serveur (" + response.status + ")."), { status: response.status });
   return data;
@@ -22,6 +22,99 @@ function goToSignup() {
   const tab = location.hash.slice(1);
   location.replace("/inscription.html?retour=profil" + (tab ? "&onglet=" + encodeURIComponent(tab) : ""));
 }
+function formatCountdown(target) {
+  const remaining = Math.max(0, new Date(target).getTime() - Date.now());
+  const days = Math.floor(remaining / 86400000);
+  const hours = Math.floor((remaining % 86400000) / 3600000);
+  const minutes = Math.floor((remaining % 3600000) / 60000);
+  const seconds = Math.floor((remaining % 60000) / 1000);
+  return days ? days + "j " + String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0") : String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+}
+let challengeResetTimes = {};
+function renderChallengeList(selector, challenges) {
+  const list = $(selector);
+  list.replaceChildren();
+  for (const item of challenges || []) {
+    const card = document.createElement("article");
+    card.className = "challenge-card" + (item.completed ? " completed" : "");
+    const head = document.createElement("div");
+    head.className = "challenge-head";
+    const icon = document.createElement("span");
+    icon.className = "challenge-icon";
+    icon.textContent = item.icon || "★";
+    const copy = document.createElement("div");
+    copy.className = "challenge-copy";
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const description = document.createElement("p");
+    description.textContent = item.description;
+    copy.append(title, description);
+    head.append(icon, copy);
+    const progressLine = document.createElement("div");
+    progressLine.className = "challenge-progress-line";
+    const count = document.createElement("span");
+    count.textContent = item.progress + " / " + item.target;
+    const reward = document.createElement("strong");
+    reward.textContent = "+" + item.rewardXp + " XP";
+    progressLine.append(count, reward);
+    const track = document.createElement("div");
+    track.className = "achievement-track";
+    const fill = document.createElement("span");
+    fill.style.width = Math.max(0, Math.min(100, item.progress / item.target * 100)) + "%";
+    track.append(fill);
+    card.append(head, progressLine, track);
+    if (item.claimed) {
+      const status = document.createElement("span");
+      status.className = "challenge-status claimed";
+      status.textContent = "RÉCOMPENSE RÉCUPÉRÉE";
+      card.append(status);
+    } else if (item.canClaim) {
+      const button = document.createElement("button");
+      button.className = "challenge-claim";
+      button.type = "button";
+      button.textContent = "RÉCLAMER +" + item.rewardXp + " XP";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        button.textContent = "VALIDATION…";
+        try {
+          const result = await api("/api/me/challenges/claim", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: item.id, periodKey: item.periodKey })
+          });
+          renderChallenges(result.challenges);
+          $("#challenge-message").textContent = "Récompense de " + result.rewardXp + " XP ajoutée à ton niveau.";
+          const updated = await api("/api/me/stats");
+          renderProgression(updated.progression);
+          $("#progress-xp").textContent = Number(updated.progression.xp).toLocaleString("fr-FR") + " XP";
+        } catch (error) {
+          $("#challenge-message").textContent = error.message;
+          button.disabled = false;
+          button.textContent = "RÉCLAMER +" + item.rewardXp + " XP";
+        }
+      });
+      card.append(button);
+    } else {
+      const status = document.createElement("span");
+      status.className = "challenge-status";
+      status.textContent = item.completed ? "TERMINÉ" : "EN COURS";
+      card.append(status);
+    }
+    list.append(card);
+  }
+}
+function renderChallenges(data) {
+  challengeResetTimes = data.resetsAt || {};
+  renderChallengeList("#daily-challenges", data.daily);
+  renderChallengeList("#weekly-challenges", data.weekly);
+  $("#daily-countdown").textContent = formatCountdown(challengeResetTimes.daily);
+  $("#weekly-countdown").textContent = formatCountdown(challengeResetTimes.weekly);
+}
+setInterval(() => {
+  if (challengeResetTimes.daily) $("#daily-countdown").textContent = formatCountdown(challengeResetTimes.daily);
+  if (challengeResetTimes.weekly) $("#weekly-countdown").textContent = formatCountdown(challengeResetTimes.weekly);
+}, 1000);
+
 function renderProgression(data = {}) {
   const progression = data || {};
   const level = Number(progression.level) || 1;
@@ -67,7 +160,8 @@ function renderProgression(data = {}) {
 async function load() {
   if (!token) return goToSignup();
   try {
-    const [me, board] = await Promise.all([api("/api/me/stats"), api("/api/leaderboard")]);
+    const [me, board, challenges] = await Promise.all([api("/api/me/stats"), api("/api/leaderboard"), api("/api/me/challenges")]);
+    renderChallenges(challenges);
     $("#display-name").textContent = me.user.displayName;
     $("#username").textContent = "@" + me.user.username;
     $("#badge").textContent = me.user.displayName.slice(0, 2).toUpperCase();
