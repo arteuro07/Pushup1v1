@@ -183,3 +183,36 @@ dialog,.match-dialog{border-radius:20px;border-color:#39d9ff88;box-shadow:0 0 50
 /* Choix de l'activité avant un duel */
 .activity-pick{margin:0 0 14px}
 .activity-pick[hidden]{display:none!important}
+
+/* PUSHUP 2.0 — Competitive arena visual system */
+:root{--arena-bg:#070b14;--arena-panel:#101a2b;--arena-line:#273951;--arena-cyan:#39d9ff;--arena-lime:#c8ff38}
+html{scroll-behavior:smooth;background:var(--arena-bg)}
+body{background:radial-gradient(ellipse at 50% -15%,#1b3150 0%,#0a1220 38%,#070b14 76%);color:#f4f7fb}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.2;background-image:linear-gradient(#39d9ff0c 1px,transparent 1px),linear-gradient(90deg,#39d9ff0c 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,#000,transparent 85%)}
+.topbar{background:#080e1bdc;border-bottom:1px solid #39d9ff2c;backdrop-filter:blur(18px)}
+.brand{letter-spacing:1.4px}.brand-mark{box-shadow:0 0 20px #c8ff3877}
+.status,.live-tag{border:1px solid #39d9ff44;background:#39d9ff0d;border-radius:99px;padding:7px 11px;color:#8cecff;font-size:9px;letter-spacing:1px}
+.hero{position:relative;isolation:isolate}.hero:before{content:"";position:absolute;z-index:-1;inset:4% -10% 0;background:radial-gradient(ellipse at 65% 55%,#39d9ff14,transparent 55%);pointer-events:none}
+.hero h1{font-size:clamp(52px,10vw,108px);letter-spacing:-2px;text-shadow:0 10px 45px #0009}.hero h1 em{color:var(--lime);text-shadow:0 0 30px #c8ff3855}
+.hero-copy{max-width:520px;font-size:15px;line-height:1.7;color:#b9c8da}
+.button{border-radius:13px;letter-spacing:.8px;font-weight:900;min-height:48px}
+.button-primary{background:linear-gradient(110deg,#c8ff38,#a6ed28);box-shadow:0 8px 28px #c8ff382c,0 0 0 1px #e4ff9a inset}
+.button-ghost{border:1px solid #39d9ff66;background:#0d1a2a;color:#c6f6ff}
+.stats-grid{gap:12px}.stat-card,.duel-panel,.steps article,.empty-rank{border:1px solid #344b68;background:linear-gradient(145deg,#142239d9,#0b1423f2);border-radius:18px;box-shadow:0 18px 38px #0003}
+.stat-card{padding:18px}.stat-card strong{font:900 clamp(26px,5vw,38px) 'Chakra Petch',sans-serif;color:var(--lime)}
+.section{padding-top:52px}.section-heading h2{font-size:clamp(26px,5vw,42px)}.section-heading h2 em{color:var(--lime)}
+.duel-panel{padding:clamp(18px,4vw,32px);gap:24px}.duel-copy h3{font-size:clamp(28px,5vw,42px)}.fighter-icon{border:1px solid #39d9ff66;background:radial-gradient(circle,#1d3855,#0b1423);box-shadow:0 0 25px #39d9ff24}
+.steps article{padding:20px}.steps article>span{color:var(--cyan)}
+.empty-rank{padding:18px;text-decoration:none;color:#fff}
+footer{border-top:1px solid #39d9ff22;color:#8192a9}
+dialog,.match-dialog{background:linear-gradient(145deg,#111f34,#080f1c);color:#f4f7fb;border:1px solid #39d9ff88;box-shadow:0 25px 80px #000c,0 0 45px #39d9ff18}
+.search-arena,.opponent-card,.auth-panel{background:linear-gradient(145deg,#14243b,#0a1321);border:1px solid #344b68}
+.match-actions .button{min-height:50px}
+.signup .card,.camera-controls,.camera-rules,.rules-card,.live-card{border-radius:17px;background:linear-gradient(145deg,#142239,#0b1423);border-color:#344b68}
+.input,.camera-controls select{border-radius:12px;background:#0a1423;border-color:#344b68}
+.camera-stage,.selfie-stage,.plate-screen{border-radius:15px;border-color:#39d9ff55;box-shadow:0 12px 32px #0006}
+.plate-card{border-radius:17px!important;border-color:#344b68!important;background:linear-gradient(145deg,#142239,#0b1423)!important}
+.elapsed{border-radius:16px}
+.result-card{border-radius:22px;background:linear-gradient(145deg,#162943,#09111e)}
+.navbar{border:1px solid #39d9ff44;background:#091322ed;box-shadow:0 16px 50px #000b,0 0 24px #39d9ff20}
+@media(max-width:600px){.hero{padding-left:18px;padding-right:18px}.hero h1{font-size:clamp(48px,13vw,72px)}.stats-grid{gap:8px}.stat-card{padding:12px}.section{padding-top:38px}.duel-panel{padding:17px}.section-heading{gap:12px}.section-index{font-size:8px}}
