@@ -115,6 +115,51 @@ setInterval(() => {
   if (challengeResetTimes.weekly) $("#weekly-countdown").textContent = formatCountdown(challengeResetTimes.weekly);
 }, 1000);
 
+let recentHistory = [];
+let chartRange = "7";
+function renderPerformanceChart() {
+  const host = $("#performance-chart");
+  if (!host) return;
+  const now = Date.now();
+  const cutoff = chartRange === "all" ? 0 : now - Number(chartRange) * 86400000;
+  const rows = recentHistory.filter(h => {
+    const time = new Date(String(h.created_at).replace(" ", "T") + "Z").getTime();
+    return Number.isFinite(time) && time >= cutoff;
+  }).slice().reverse();
+  const values = rows.map(h => Number(h.score) || 0);
+  if (!values.length) {
+    host.innerHTML = '<div class="chart-empty">Pas encore assez de duels sur cette période.</div>';
+    $("#chart-caption").textContent = "Termine des duels pour afficher ta progression.";
+    return;
+  }
+  const width = 640, height = 190, pad = 24;
+  const max = Math.max(5, ...values) * 1.15;
+  const points = values.map((v,i) => {
+    const x = pad + (values.length === 1 ? (width-pad*2)/2 : i*(width-pad*2)/(values.length-1));
+    return [x, height-pad-(v/max)*(height-pad*2)];
+  });
+  const line = points.map(p => p.join(",")).join(" ");
+  const area = pad+","+height+" "+line+" "+(width-pad)+","+height;
+  const dots = points.map((p,i) => '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#c8ff38"><title>'+values[i]+' répétitions</title></circle>').join("");
+  host.innerHTML = '<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c8ff38" stop-opacity=".3"/><stop offset="1" stop-color="#c8ff38" stop-opacity="0"/></linearGradient></defs><path d="M'+area+' Z" fill="url(#chart-fill)"/><polyline points="'+line+'" fill="none" stroke="#c8ff38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+dots+'</svg>';
+  $("#chart-caption").textContent = values.length+" duel(s) affiché(s) · "+Math.max(...values)+" répétitions au meilleur score";
+}
+function renderAdvancedMetrics(stats, history) {
+  const wins = Number(stats.wins)||0, duels = Number(stats.duels)||0;
+  const avg = duels ? (Number(stats.total||0)+Number(stats.squatTotal||0))/duels : 0;
+  const ai = history.filter(h=>h.opponent_type==="ai").length;
+  const human = history.length-ai;
+  const streak = history.slice().sort((a,b)=>new Date(String(b.created_at).replace(" ","T")+"Z")-new Date(String(a.created_at).replace(" ","T")+"Z")).findIndex(h=>h.outcome!=="win");
+  const currentStreak = streak===-1 ? history.length : streak;
+  const items = [["MOYENNE / DUEL",avg.toFixed(1)],["SÉRIE DE VICTOIRES",currentStreak],["DUELS IA (RÉCENTS)",ai],["DUELS HUMAINS (RÉCENTS)",human]];
+  const host=$("#advanced-metrics"); host.replaceChildren();
+  for(const [label,value] of items){const card=document.createElement("article");const small=document.createElement("span");small.textContent=label;const strong=document.createElement("strong");strong.textContent=value;card.append(small,strong);host.append(card);}
+}
+document.querySelectorAll(".chart-filters button").forEach(button=>button.addEventListener("click",()=>{
+  chartRange=button.dataset.range;
+  document.querySelectorAll(".chart-filters button").forEach(b=>b.classList.toggle("active",b===button));
+  renderPerformanceChart();
+}));
 function renderProgression(data = {}) {
   const progression = data || {};
   const level = Number(progression.level) || 1;
@@ -166,12 +211,17 @@ async function load() {
     $("#username").textContent = "@" + me.user.username;
     $("#badge").textContent = me.user.displayName.slice(0, 2).toUpperCase();
     const s = me.stats;
+    recentHistory = Array.isArray(me.history) ? me.history : [];
     renderProgression(me.progression);
+    $("#player-level-mini").textContent = "NIVEAU " + (Number(me.progression?.level)||1);
+    $("#player-rank").textContent = (Number(me.progression?.level)||1) >= 30 ? "ÉLITE" : (Number(me.progression?.level)||1) >= 15 ? "VÉTÉRAN" : (Number(me.progression?.level)||1) >= 5 ? "CONFIRMÉ" : "ROOKIE";
     const cards = [["DUELS", s.duels], ["VICTOIRES", s.wins], ["DÉFAITES", s.losses], ["ÉGALITÉS", s.draws], ["% VICTOIRES", s.duels ? Math.round(s.wins / s.duels * 100) + " %" : "—"], ["RECORD POMPES", s.best], ["RECORD FLEXIONS", s.squatBest], ["VICTOIRES RÉFLEXE", s.reflexWins], ["POMPES TOTALES", s.total], ["FLEXIONS TOTALES", s.squatTotal]];
     for (const [label, value] of cards) {
       const card = document.createElement("article"), name = document.createElement("span"), number = document.createElement("strong");
       name.textContent = label; number.textContent = value; card.append(name, number); $("#stats").append(card);
     }
+    renderPerformanceChart();
+    renderAdvancedMetrics(s, recentHistory);
     const results = { win: "✅ Victoire", loss: "❌ Défaite", draw: "🤝 Égalité" };
     for (const h of me.history) row("#history", [({ squat: "🦵 ", reflex: "⚡ " }[h.activity] || "💪 ") + (h.opponent_type === "ai" ? "🤖 " : "") + h.opponent_name, h.score + " – " + h.opponent_score, results[h.outcome] + (h.forfeit ? " (abandon)" : ""), new Date(h.created_at.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })]);
     if (!me.history.length) row("#history", ["Aucun duel terminé pour le moment."], 4);
