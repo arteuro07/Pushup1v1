@@ -216,3 +216,14 @@ dialog,.match-dialog{background:linear-gradient(145deg,#111f34,#080f1c);color:#f
 .result-card{border-radius:22px;background:linear-gradient(145deg,#162943,#09111e)}
 .navbar{border:1px solid #39d9ff44;background:#091322ed;box-shadow:0 16px 50px #000b,0 0 24px #39d9ff20}
 @media(max-width:600px){.hero{padding-left:18px;padding-right:18px}.hero h1{font-size:clamp(48px,13vw,72px)}.stats-grid{gap:8px}.stat-card{padding:12px}.section{padding-top:38px}.duel-panel{padding:17px}.section-heading{gap:12px}.section-index{font-size:8px}}
+
+
+/* Correctif d'affichage de l'arène 3D : le canvas doit rester au-dessus du fond
+   de body, mais derrière tous les éléments interactifs et le contenu. */
+#arena-bg{z-index:0!important;display:block}
+#arena-shade{z-index:0!important}
+body>:not(#arena-bg):not(#arena-shade){position:relative;z-index:1}
+/* Le décor doit rester visible dans l'espace réservé sous les boutons du héros. */
+.hero{isolation:auto}
+.hero-stage{position:relative;z-index:1;min-height:220px}
+@media(min-width:900px){.hero-stage{position:absolute;z-index:1}}
